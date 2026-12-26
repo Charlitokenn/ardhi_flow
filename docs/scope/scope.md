@@ -64,7 +64,7 @@ Land acquisitions tracked as projects, broken into individually sellable plots, 
 code in `src/worker/routes/projects.ts`, `src/worker/routes/plots.ts`
 
 ### 6. Sales / Plot Sale Contracts · in-progress · needs a decision
-Installment contracts against a plot, flat rate or downpayment plans, with a database level one active contract per plot constraint. The listing grid is wired to real data and the `POST /contracts` endpoint (pick plot, pick client, set terms, generate installment schedule) is fully built. Still missing: the "New Contract" button on the Sales page opens an empty sheet, contract creation is not wired to any form yet.
+Installment contracts against a plot, flat rate or downpayment plans, with a database level one active contract per plot constraint. The listing grid is wired to real data. Still missing: contract creation. The `POST /contracts` endpoint returns 501, and the Sales page has no "New Contract" button or form yet.
 **Done when:** a user can open "New Contract", complete the multi step flow, and see the new contract and its installment schedule in the grid.
 - [ ] Design the creation flow (spec): `/architect sales contract creation`
 code in `src/worker/routes/contracts.ts`

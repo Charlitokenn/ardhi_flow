@@ -1,6 +1,5 @@
-import {createContext, type ReactNode, useCallback, useContext, useState} from 'react'
-import {ToastProvider, ToastViewport} from "@/components/ui/toast"
-import CustomToast from './custom-toast'
+import {createContext, type ReactNode, useCallback, useContext} from 'react'
+import {toast} from 'sonner'
 
 interface ToastOptions {
     title: string
@@ -19,40 +18,23 @@ interface ToastContextType {
 const ToastContext = createContext<ToastContextType | undefined>(undefined)
 
 export function ToastContextProvider({children}: { children: ReactNode }) {
-    const [toasts, setToasts] = useState<Array<ToastOptions & { id: number }>>([])
-
+    // Shown by the single sonner <Toaster /> mounted in main.tsx.
     const showToast = useCallback((options: ToastOptions) => {
-        const id = Date.now() + Math.random() // Ensure unique ID
-        setToasts((prev) => [...prev, {...options, id}])
-    }, [])
+        const {title, description, duration, variant = "default", showAction, actionLabel, onAction} = options
+        const notify = variant === "default" ? toast : toast[variant]
 
-    const removeToast = useCallback((id: number) => {
-        setToasts((prev) => prev.filter((toast) => toast.id !== id))
+        notify(title, {
+            description,
+            duration,
+            action: showAction && actionLabel
+                ? {label: actionLabel, onClick: () => onAction?.()}
+                : undefined,
+        })
     }, [])
 
     return (
-        <ToastContext.Provider value={{showToast}
-        }>
-            <ToastProvider swipeDirection="right">
-                {children}
-                {
-                    toasts.map((toast) => (
-                        <CustomToast
-                            key={toast.id}
-                            title={toast.title}
-                            description={toast.description}
-                            duration={toast.duration}
-                            variant={toast.variant}
-                            showAction={toast.showAction}
-                            actionLabel={toast.actionLabel}
-                            onAction={toast.onAction}
-                            onClose={() => removeToast(toast.id)}
-                            autoOpen={true}
-                        />
-                    ))}
-                {/* Positioned by ToastViewport in components/ui/toast.tsx */}
-                <ToastViewport/>
-            </ToastProvider>
+        <ToastContext.Provider value={{showToast}}>
+            {children}
         </ToastContext.Provider>
     )
 }

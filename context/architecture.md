@@ -19,7 +19,7 @@
 | Queue | Cloudflare Queues (`TENANT_PROVISION_QUEUE`) | Async tenant provisioning: webhook → queue → Neon project creation → migration → catalog write |
 | Cache | Cloudflare KV (`TENANT_CACHE`) | 5-minute TTL cache of resolved `orgId → connection string` |
 | Analytics/Ops | PostHog (`posthog-js`) | Error tracking, session replay, plot-creation conversion funnel, PostHog Self-driving with GitHub issue sync |
-| Deployment | Cloudflare Workers via Wrangler | `npm run deploy` = `vite build && wrangler deploy`; deploy auto-detects the Vite build output |
+| Deployment | Cloudflare Workers via Wrangler | `npm run deploy` = `tsc -b && vite build && wrangler deploy`; deploy auto-detects the Vite build output |
 
 ## Folder Structure
 
@@ -33,7 +33,7 @@ ardhi_flow/
 │   │   │   ├── reui/              # reui registry components (data-grid, badge, date-selector, phone-input, stepper)
 │   │   │   ├── billingsdk/         # billingsdk registry components (subscription mgmt, invoices, payment method) — scaffolded, not yet integrated into any route
 │   │   │   ├── data-grids/        # feature-specific TanStack Table grids (contacts, contracts, projects, transactions)
-│   │   │   └── forms/              # feature-specific forms — contacts/add-edit-contact-form.tsx is real; view-contact-form.tsx and client-statement.tsx are still stubs
+│   │   │   └── forms/              # feature-specific forms — contacts (add/edit, view, client statement, confirmation letter), projects, company branding
 │   │   ├── components-reusable/  # generic cross-feature building blocks (empty state, stats, tooltips, sheets, table action bar)
 │   │   ├── constants/            # appConfig — app name, sidebar nav menu definition
 │   │   ├── hooks/                # generic React hooks (mobile detection, clipboard, CSV export, etc.)
@@ -131,7 +131,7 @@ Each tenant gets a dedicated Neon Postgres project rather than a shared database
 A Clerk "organization" *is* a tenant. The session JWT's `org_id` claim is the only thing the Worker trusts to resolve which Neon project to talk to — there's no separate "tenant ID" concept the app manages itself. This means Clerk's org lifecycle (create/delete/switch) directly drives provisioning lifecycle, which is powerful but also means an unhandled Clerk event (see: no `organization.deleted` handling yet) has real consequences for cleanup.
 
 ### Soft delete over hard delete
-Every tenant-schema table with a delete operation uses `isDeleted: boolean` rather than removing rows. This preserves referential integrity for historical records (a deleted contact shouldn't break the payment history that references it) at the cost of every read query needing an explicit `isDeleted = false` filter — there's no Postgres-level enforcement of this, so a forgotten filter is a real bug class to watch for in new routes.
+Contacts, projects, plots and accounts use `isDeleted: boolean` rather than removing rows. Contracts, payments and expenses do not have the column yet: their DELETE routes remove the row permanently. This preserves referential integrity for historical records (a deleted contact shouldn't break the payment history that references it) at the cost of every read query needing an explicit `isDeleted = false` filter — there's no Postgres-level enforcement of this, so a forgotten filter is a real bug class to watch for in new routes.
 
 ## Environment Variables
 
@@ -165,7 +165,7 @@ All secrets are read from `.dev.vars` locally and set via `wrangler secret put <
 **Tenant DB** (one project per org, identical schema across tenants):
 - **contacts** — clients, land sellers, auditors, ICT support, surveyors, sales agents (`contact_type` enum); next-of-kin fields; optional `clerk_user_id` for future self-service portal login; `sms_opt_out`
 - **projects** — a land acquisition: acquisition date/value, region/district/ward, survey & TP (town-planning) status, `number_of_plots`
-- **plots** — belongs to a project; `availability` (AVAILABLE/SOLD); `active_contract_id` (no DB-level FK by design — see AGENTS.md); belongs optionally to a contact
+- **plots** — belongs to a project; `availability` (AVAILABLE/SOLD); `active_contract_id` (no FK in the Drizzle schema by design, and no migration adds one yet — see AGENTS.md); belongs optionally to a contact
 - **accounts** — bank accounts / mobile wallets money moves through
 - **plot_sale_contracts** — the installment contract on a plot: client, optional sales agent, purchase plan (FLAT_RATE/DOWNPAYMENT), term, financed amount, commission snapshot, delinquency tracking, cancellation fields. DB-enforced: a plot can have at most one ACTIVE/DELINQUENT contract at a time.
 - **contract_installments** — the generated payment schedule per contract; amount due/paid/penalty/waived, status (DUE/PARTIAL/PAID), reschedule count

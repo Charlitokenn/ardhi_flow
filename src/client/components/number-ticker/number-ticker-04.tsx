@@ -62,7 +62,7 @@ const NumberTickerDemo = () => {
 
     return (
         <div className="flex items-center gap-2">
-            <NumberTicker
+            <ChangeNumberTicker
                 value={val}
                 className="font-medium lg:text-5xl sm:text-4xl text-3xl "
             />

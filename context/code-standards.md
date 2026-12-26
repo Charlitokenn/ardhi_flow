@@ -66,7 +66,7 @@ function PlotsPage() {
 
 - Each resource gets its own Hono sub-app in `src/worker/routes/<resource>.ts`, chained with `.get()/.post()/.patch()/.delete()`, exported as a default and mounted in `src/worker/index.ts` via `.route('/resource', resourceRoute)`.
 - Validate every mutating request body with `zValidator('json', createInsertSchema(table).omit({...}))` — see `plots.ts` for the canonical shape (omit `id`, `createdAt`, `updatedAt` on insert; `.partial()` the same schema for PATCH).
-- List/get queries filter soft-deleted rows explicitly (`eq(table.isDeleted, false)`) — there's no DB-level enforcement of this, so it must be added by hand in every new query. Don't forget it.
+- List/get queries on contacts, projects, plots and accounts (the tables with an `isDeleted` column) filter soft-deleted rows explicitly (`eq(table.isDeleted, false)`) — there's no DB-level enforcement of this, so it must be added by hand in every new query. Don't forget it.
 - Access the tenant DB only via `c.get('tenantDb')` (populated by `tenantResolver()` middleware) — never open a Neon connection directly inside a route handler.
 - Return `c.json({ error: '...' }, statusCode)` for error paths (404 for not-found, 409 for state conflicts like an inactive tenant) — keep this shape consistent so the client's error handling stays simple.
 

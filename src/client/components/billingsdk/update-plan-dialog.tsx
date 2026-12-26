@@ -16,8 +16,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useState, useCallback } from "react";
-import { useTheme } from "@/contexts/theme-context";
-import { getThemeStyles } from "@/lib/themes";
 
 export interface UpdatePlanDialogProps {
   currentPlan: Plan;
@@ -43,8 +41,6 @@ export function UpdatePlanDialog({
     undefined,
   );
   const [isOpen, setIsOpen] = useState(false);
-  const { currentTheme, previewDarkMode } = useTheme();
-  const themeStyles = getThemeStyles(currentTheme, previewDarkMode);
 
   const getCurrentPrice = useCallback(
     (plan: Plan) => (isYearly ? `${plan.yearlyPrice}` : `${plan.monthlyPrice}`),
@@ -74,7 +70,6 @@ export function UpdatePlanDialog({
           "p-4 sm:p-6",
           className,
         )}
-        style={themeStyles}
       >
         <DialogHeader className="flex flex-col gap-3 pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-0">
           <DialogTitle className="text-lg font-semibold sm:text-xl">
