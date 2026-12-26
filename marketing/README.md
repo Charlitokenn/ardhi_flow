@@ -9,7 +9,8 @@ static assets.
 
 ```bash
 npm install
-cp .env.example .env   # PUBLIC_APP_URL defaults to http://localhost:5173,
+# Optional: create .env to set PUBLIC_APP_URL (no example file in the repo).
+                        # PUBLIC_APP_URL defaults to http://localhost:5173,
                         # which matches the app's `npm run dev` port
 npm run dev             # localhost:4321
 ```
