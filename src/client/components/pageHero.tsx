@@ -18,17 +18,10 @@ type PageHeroProps = {
     bulkUploaderClass?: string
     bulkUploaderTitle?: string
     bulkUploaderDescription?: string
-    bulkUploaderSaveButtonText?: string
-    hideBulkUploaderHeader?: boolean
-    hideBulkUploaderFooter?: boolean
     /** Content rendered inside the sheet when showButton is true */
     sheetContent?: React.ReactNode
     sheetTitle?: string
     sheetDescription?: string
-    sheetIcon?: React.ReactNode
-    sheetSaveButtonText?: string
-    hideSheetHeader?: boolean
-    hideSheetFooter?: boolean
     sheetSizeClass?: string
 }
 
@@ -44,16 +37,9 @@ export const PageHero = ({
                              bulkUploaderClass,
                              bulkUploaderTitle,
                              bulkUploaderDescription,
-                             bulkUploaderSaveButtonText,
-                             hideBulkUploaderHeader,
-                             hideBulkUploaderFooter,
                              sheetContent,
                              sheetTitle,
                              sheetDescription,
-                             sheetIcon,
-                             sheetSaveButtonText,
-                             hideSheetHeader,
-                             hideSheetFooter,
                              sheetSizeClass
                          }: PageHeroProps): JSX.Element => {
     return (
@@ -76,13 +62,10 @@ export const PageHero = ({
                         }
                         title={sheetTitle ?? ''}
                         description={sheetDescription}
-                        titleIcon={sheetIcon}
-                        formContent={sheetContent}
-                        saveButtonText={sheetSaveButtonText}
-                        hideHeader={hideSheetHeader}
-                        hideFooter={hideSheetFooter}
-                        popupClass={sheetSizeClass}
-                    />
+                        widthClassName={sheetSizeClass}
+                    >
+                        {sheetContent}
+                    </ReusableSheet>
                 )}
                 {showBulkUploader && (
                     <ReusableSheet
@@ -94,13 +77,10 @@ export const PageHero = ({
                         }
                         title={bulkUploaderTitle ?? ''}
                         description={bulkUploaderDescription}
-                        titleIcon={sheetIcon}
-                        formContent={bulkUploader}
-                        saveButtonText={bulkUploaderSaveButtonText}
-                        hideHeader={hideBulkUploaderHeader}
-                        hideFooter={hideBulkUploaderFooter}
-                        popupClass={bulkUploaderClass}
-                    />
+                        widthClassName={bulkUploaderClass}
+                    >
+                        {bulkUploader}
+                    </ReusableSheet>
                 )}
             </div>
         </div>
