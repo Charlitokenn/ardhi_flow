@@ -74,6 +74,7 @@ Read the context files in this exact order before writing any code:
 This repo is a pnpm + Turbo monorepo (`apps/*`, `packages/*`). Each area has its own doc; read the one for the area you are editing:
 
 - [apps/web/AGENTS.md](apps/web/AGENTS.md): the main app (React SPA + Hono Worker + Drizzle scopes)
+- [apps/web/drizzle/AGENTS.md](apps/web/drizzle/AGENTS.md): catalog and tenant database schemas, migrations, and how contracts and money fit together
 - [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md): Electron shell that loads the web app by URL (`pnpm dev:desktop`, `pnpm compile:desktop`)
 - [packages/api-client/AGENTS.md](packages/api-client/AGENTS.md): shared typed Hono RPC client + hooks
 - [packages/shared-schema/AGENTS.md](packages/shared-schema/AGENTS.md): cross-app zod schemas
