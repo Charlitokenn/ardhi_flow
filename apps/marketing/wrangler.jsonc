@@ -3,6 +3,10 @@
   "name": "ardhi-flow-marketing",
   "compatibility_date": "2026-08-01",
 
+  // The "/*" matters: a bare "ardhiflow.cc" matches only the homepage, so the
+  // CSS, fonts and images would go to the DNS origin instead of this Worker.
+  "routes": [{ "pattern": "ardhiflow.cc/*", "zone_name": "ardhiflow.cc" }],
+
   // Server-rendered via @astrojs/cloudflare: pages with `prerender = false`
   // (country-aware pricing, see src/middleware.ts) run in this Worker; every
   // other page is prerendered and served straight from the assets binding.
