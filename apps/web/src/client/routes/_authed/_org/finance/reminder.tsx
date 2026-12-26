@@ -1,0 +1,43 @@
+import {createFileRoute} from '@tanstack/react-router'
+import {PageHero} from "@/components/pageHero.tsx";
+import {
+    InstallmentsRecoveryCalendar,
+    InstallmentsReminderDataGrid,
+} from "@/components/data-grids/installments-reminder-datagrid.tsx";
+import {Button} from "@/components/ui/button.tsx";
+import {ReusableSheet} from "@/components-reusable/reusable-sheet.tsx"
+import {CalendarSearchIcon} from "@/assets/icons";
+
+export const Route = createFileRoute('/_authed/_org/finance/reminder')({
+    staticData: {
+        breadcrumb: 'Reminder',
+    },
+    component: RouteComponent,
+})
+
+function RouteComponent() {
+    return (
+        <section className="-mt-4 -ml-1">
+            <div className="flex justify-between items-center">
+                <PageHero
+                    type="hero"
+                    title="Reminder"
+                    subtitle="Followup on installments payments"
+                />
+                <div className="flex gap-2">
+                    <ReusableSheet
+                        title="Receivables Calendar"
+                        trigger={
+                            <Button variant="outline">
+                                <CalendarSearchIcon className="size-4"/> Receivables Calendar
+                            </Button>
+                        }
+                        widthClassName="sm:max-w-full"
+                        children={<InstallmentsRecoveryCalendar/>}
+                    />
+                </div>
+            </div>
+            <InstallmentsReminderDataGrid/>
+        </section>
+    )
+}

@@ -76,7 +76,7 @@ scripts/
    - `wrangler kv namespace create TENANT_CACHE` → paste the id in
    - `wrangler r2 bucket create ardhi-flow-tenant-files`
    - Queues are created automatically on first `wrangler deploy` given the `queues` config, but double check in the dashboard
-2. Set secrets: create `.dev.vars` and `.env` by hand for local dev (no example files are in the repo; the variable names are listed in `context/architecture.md` → Environment Variables), and `wrangler secret put <NAME>` for each in production
+2. Set secrets: copy `.dev.vars.example` → `.dev.vars` and `.env.example` → `.env` for local dev (including `VITE_CLERK_PUBLISHABLE_KEY` now), and `wrangler secret put <NAME>` for each in production
 3. In the Clerk dashboard: customize the session token to include `org_id`, `org_role`, `org_slug` claims (Sessions → Edit), and add a webhook endpoint for `organization.created` pointing at `/api/webhooks/clerk`
 4. Replace the starter tenant schema (`buyers`/`plots`/`installments`) with your real domain model, then `npm run db:generate:tenant` — the plots page is meant as a pattern to copy, not a page to keep as-is
 5. Run `npm run db:generate:catalog` + `npm run db:migrate:catalog` against your real catalog Neon project to actually create its tables (the SQL is generated, but nothing has been applied anywhere yet)
@@ -156,8 +156,8 @@ as something to point real customer data at yet.
 
 ```bash
 npm install
-# Create .dev.vars by hand. Names are in context/architecture.md, Environment Variables.
-# Create .env with the same values, for drizzle-kit/scripts.
+cp .dev.vars.example .dev.vars   # fill in real values
+cp .env.example .env             # same values, for drizzle-kit/scripts
 npm run db:generate:catalog      # already run once, re-run after schema edits
 npm run db:migrate:catalog       # apply to your real catalog Neon project
 npm run dev                      # Worker + React app, one process
@@ -166,7 +166,7 @@ npm run dev                      # Worker + React app, one process
 ## Deploy
 
 ```bash
-npm run deploy   # tsc -b && vite build && wrangler deploy
+npm run deploy   # vite build && wrangler deploy
 ```
 
 `wrangler deploy` auto-detects the Vite build output and deploys it directly

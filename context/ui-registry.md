@@ -3,7 +3,7 @@
 > **Agent rule**: Before building any UI element, check here first.
 > After building any UI element, add it here.
 
-Last updated: 2026-08-17 (contacts edit-form data-seeding removal)
+Last updated: 2026-10-29 (NewContractSheet, spec 0005)
 
 ---
 
@@ -48,6 +48,41 @@ Last updated: 2026-08-17 (contacts edit-form data-seeding removal)
 - **Used in**: `AppSidebar`
 - **Notes**: Renders nothing if there's no active organization.
 
+### BrandingSettingsForm
+- **File**: `components/forms/company/branding-settings-form.tsx`
+- **Purpose**: Edits the tenant's document branding (slogan, brand color, email, mobile, address, website, signer title) used by the client statement and confirmation letter PDFs.
+- **Props**: none (reads `useOrganization()` and `GET`/`PUT /api/company-settings` itself)
+- **Used in**: `OrganizationSettings` "Branding" tab, inside the `TeamSwitcher`'s Clerk `<OrganizationProfile>` "Settings" custom page
+- **Notes**: Org name and logo are shown read only at the top, live from Clerk; they are never saved to `company_settings` (spec 0001). Saving needs `org:admin` (`PUT` returns 403 otherwise).
+
+### SmsSettingsForm
+- **File**: `components/forms/company/sms-settings-form.tsx`
+- **Purpose**: Connects the tenant's own NextSMS account: sender ID, API token (write only), and, after the first save, the webhook URL and verify token to paste into NextSMS, each with a copy button. Shows the live balance.
+- **Props**: none (reads `GET`/`PUT /api/sms-settings` and `GET /api/sms-settings/balance` itself)
+- **Used in**: `OrganizationSettings` "SMS" tab
+- **Notes**: Admin only edits (spec 0004 AC-1, AC-2). The token is never sent back, only `•••• <last 4>`. Shows a warning when a new token means a different NextSMS account. Shares the `["sms-settings"]` query with `useSmsSettings()` (`lib/use-sms-settings.ts`).
+
+### SmsNotConfiguredNotice
+- **File**: `components/messaging/sms-not-configured-notice.tsx`
+- **Purpose**: The "SMS is not set up" banner at the top of the compose flow.
+- **Props**: none
+- **Used in**: `BroadcastFlow`
+- **Notes**: Admins get "Open SMS settings", which opens the settings dialog on the SMS tab through `openOrganizationSettings("sms")` (`lib/organization-settings-events.ts`, handled by `TeamSwitcher`).
+
+### BroadcastFlow (compose flow) + ContentStep / AudienceStep / SendStep
+- **File**: `components/messaging/broadcast-flow.tsx`, `components/messaging/steps/*.tsx`, state shape in `components/messaging/compose-campaign.ts`
+- **Purpose**: Builds an SMS campaign: content (name, type, template, text), audience (segment, untick, add a client, skipped with reasons), and review (recipients, skips, cost, balance, test send, Send).
+- **Props**: `onBack`, `draft?: DraftRow` (a DRAFT reopened from the dashboard)
+- **Used in**: `routes/_authed/_org/messaging/broadcasts.tsx`
+- **Notes**: Saves as a draft (POST then PATCH) before Send. Every step reads one shared `useAudiencePreview()` result (`lib/use-audience-preview.ts`, `POST /api/campaigns/audience-preview`). A template locks the type and freezes its reminder timing; `normaliseCampaign` keeps the "due installments" segment from outliving the template. WhatsApp is a preview only.
+
+### CampaignDetailSheet
+- **File**: `components/messaging/campaign-detail-sheet.tsx`
+- **Purpose**: A sending, sent or failed campaign's results: sent, delivered, failed (same meanings as the grid), raw status counts, skip counts, and a paged recipient list with status, error and time.
+- **Props**: `campaignId: string | null`, `onClose`
+- **Used in**: `CampaignsDataGrid` (clicking a campaign's name; a DRAFT opens the compose flow instead)
+- **Notes**: Polls every 10 seconds while the campaign is `SENDING`.
+
 ### ModeToggle
 - **File**: `components/mode-toggle.tsx`
 - **Purpose**: Light/dark theme toggle switch.
@@ -91,12 +126,38 @@ Last updated: 2026-08-17 (contacts edit-form data-seeding removal)
 - **Purpose**: Feature-specific TanStack Table grids built on the `reui/data-grid` wrapper.
 - **Notes**: `components/data-grids/datagrid-template.tsx` is the copy-from-scratch starting point for a new resource's grid — mirror its structure rather than building a table from raw markup. Follows the pattern noted in `ui-rules.md`.
 
+### NewContractSheet
+- **File**: `components/forms/sales/new-contract-sheet.tsx`
+- **Purpose**: The four step New Contract flow (client and project, plots and agreed prices, terms, commission and review with the full installment schedule), saving one sale through `POST /api/contracts`.
+- **Props**: `trigger: ReactNode` (the button that opens it)
+- **Used in**: `ContractsDataGrid` header ("New Contract")
+- **Notes**: The review uses `buildContractPlan` from `@ardhiflow/shared-schema`, the same function the Worker stores with (spec 0005 AC-7), and the form validates with the server's own `createContractBodySchema`, so errors are keyed like the 422 `fields`. A new contract id (the idempotency key) is made each time the sheet opens; the draft survives closing. A 409 keeps the form, refreshes plots and flags the plots to replace. Its `StepperTrigger`s pass `type="button"` because the sheet body is a `<form>`.
+
+### MessageTemplatesDataGrid
+- **File**: `components/data-grids/message-templates-datagrid.tsx`
+- **Purpose**: The template list on `/messaging/templates`, with an Active switch and a row actions menu.
+- **Used in**: `routes/_authed/_org/messaging/templates.tsx`
+- **Notes**: Preview is offered to every staff member. Edit, Duplicate, Delete and the Active switch are admin only. A default template never gets Edit or Delete, only Duplicate (spec 0002 AC-3).
+
+### MessageTemplateForm
+- **File**: `components/forms/messaging/message-template-form.tsx`
+- **Purpose**: Create and edit form for a message template, closing its own sheet on save via `useSheetControl()`.
+- **Props**: `mode: "create" | "edit"`, `template?: MessageTemplateFormValues` (required for edit). Also exports the `ReminderTiming` type.
+- **Used in**: `routes/_authed/_org/messaging/templates.tsx` (New Template sheet), `message-templates-datagrid.tsx` (Edit sheet)
+
+### MessageTemplatePreview
+- **File**: `components/messaging/message-template-preview.tsx`
+- **Purpose**: Client picker plus the rendered SMS text, character count and segment count for one template body, via `POST /api/message-templates/preview`. Renders against the worker's fixed sample client ("Sample client (James)") until a real client is picked.
+- **Props**: `body: string`, `reminderTiming: ReminderTiming | null`
+- **Used in**: `message-template-form.tsx` (live preview while typing), `message-templates-datagrid.tsx` (read only Preview sheet)
+- **Notes**: Debounces `body` itself (400ms). Without a chosen client it shows the raw body and a rough count; the AC-7 placeholder client is still owed by the spec.
+
 ### AddEditContactForm
 - **File**: `components/forms/contacts/add-edit-contact-form.tsx` (728 lines)
 - **Purpose**: The real create *and* edit form for a contact — one component, `mode="add" | "edit"` prop switches behavior. Multi-step (`Stepper`): contact info → address → emergency/next-of-kin.
 - **Props**: `mode: "add" | "edit"`, `contactId?: string` (required for edit), `initialData?: ContactRecord` (the full contact record, required for edit — the caller must pass the complete row it already has, e.g. from `contacts-datagrid.tsx`; the form no longer fetches or query-cache-seeds a partial record itself), `onSuccess?: () => void`
 - **Used in**: `routes/_authed/_org/contacts/index.tsx` (the page's "New Contact" quick-action sheet, `mode="add"`), `reusable-quick-actions.tsx` (global "Add Contact" quick action), `contacts-datagrid.tsx` (row-level Edit action, `mode="edit"`, passing the full `IContact` row — which now extends `ContactRecord` — as `initialData`)
-- **Notes**: This is now the reference pattern for any new multi-step, validated form in this codebase — see `ui-rules.md` → Forms for the pattern it establishes (per-step `zod` schemas, `Stepper`, `UNSET` sentinel for optional Radix `Select`s, self-closing via `useSheetControl()`). Viewing a contact is a separate component, `view-contact-form.tsx`, which also hosts the client statement and confirmation letter.
+- **Notes**: This is now the reference pattern for any new multi-step, validated form in this codebase — see `ui-rules.md` → Forms for the pattern it establishes (per-step `zod` schemas, `Stepper`, `UNSET` sentinel for optional Radix `Select`s, self-closing via `useSheetControl()`). `add-contact-form.tsx` and `edit-contact-form.tsx` still exist as empty stub files — they were superseded by this combined component and can be deleted once confirmed unused elsewhere. `view-contact-form.tsx` and `client-statement.tsx` are still empty stubs — the datagrid's "View" action currently renders an inline detail sheet directly in `contacts-datagrid.tsx`, not through `view-contact-form.tsx`.
 
 ### PhoneInput
 - **File**: `components/reui/phone-input.tsx`
@@ -108,7 +169,7 @@ Last updated: 2026-08-17 (contacts edit-form data-seeding removal)
 ### Stepper (+ StepperNav / StepperItem / StepperTrigger / StepperPanel / etc.)
 - **File**: `components/reui/stepper.tsx`
 - **Purpose**: Multi-step form/wizard primitive — horizontal or vertical, controlled or uncontrolled active-step state, per-step `active`/`completed`/`inactive`/`loading` visual states.
-- **Used in**: `AddEditContactForm`
+- **Used in**: `AddEditContactForm`, `NewContractSheet` (with a `StepperNav`)
 - **Notes**: This is the intended primitive for any future multi-step flow (e.g. the contract-creation flow noted as unverified in `progress-tracker.md`) — check here before hand-rolling step state.
 
 ### Combobox

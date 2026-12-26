@@ -19,7 +19,7 @@
 | Queue | Cloudflare Queues (`TENANT_PROVISION_QUEUE`) | Async tenant provisioning: webhook → queue → Neon project creation → migration → catalog write |
 | Cache | Cloudflare KV (`TENANT_CACHE`) | 5-minute TTL cache of resolved `orgId → connection string` |
 | Analytics/Ops | PostHog (`posthog-js`) | Error tracking, session replay, plot-creation conversion funnel, PostHog Self-driving with GitHub issue sync |
-| Deployment | Cloudflare Workers via Wrangler | `npm run deploy` = `tsc -b && vite build && wrangler deploy`; deploy auto-detects the Vite build output |
+| Deployment | Cloudflare Workers via Wrangler | `npm run deploy` = `vite build && wrangler deploy`; deploy auto-detects the Vite build output |
 
 ## Folder Structure
 
@@ -33,7 +33,7 @@ ardhi_flow/
 │   │   │   ├── reui/              # reui registry components (data-grid, badge, date-selector, phone-input, stepper)
 │   │   │   ├── billingsdk/         # billingsdk registry components (subscription mgmt, invoices, payment method) — scaffolded, not yet integrated into any route
 │   │   │   ├── data-grids/        # feature-specific TanStack Table grids (contacts, contracts, projects, transactions)
-│   │   │   └── forms/              # feature-specific forms — contacts (add/edit, view, client statement, confirmation letter), projects, company branding
+│   │   │   └── forms/              # feature-specific forms — contacts/add-edit-contact-form.tsx is real; view-contact-form.tsx and client-statement.tsx are still stubs
 │   │   ├── components-reusable/  # generic cross-feature building blocks (empty state, stats, tooltips, sheets, table action bar)
 │   │   ├── constants/            # appConfig — app name, sidebar nav menu definition
 │   │   ├── hooks/                # generic React hooks (mobile detection, clipboard, CSV export, etc.)
@@ -44,15 +44,21 @@ ardhi_flow/
 │   │   ├── router.tsx              # router + queryClient instances, auth context type
 │   │   └── routeTree.gen.ts        # AUTO-GENERATED — never hand-edit
 │   └── worker/                    # Hono app — the Cloudflare Worker (API + queue consumer)
-│       ├── index.ts                # exports { fetch, queue } — the Worker entry point; AppType exported here
+│       ├── index.ts                # exports { fetch, queue, scheduled } — the Worker entry point; AppType exported here
 │       ├── types.ts                 # Env bindings + Hono context Variables
 │       ├── middleware/
 │       │   ├── clerk-auth.ts        # verifies Clerk session JWT, requires org_id claim
-│       │   └── tenant-resolver.ts   # org_id -> tenant Neon connection (KV cache -> catalog DB)
+│       │   └── tenant-resolver.ts   # org_id -> tenant Neon connection, via lib/tenant-db.ts getTenantDbForOrg()
 │       ├── routes/                  # one file per resource: plots, contacts, projects, accounts, contracts, payments, expenses, dashboard
-│       │   └── webhooks/clerk.ts    # organization.created -> enqueues provisioning
+│       │   ├── campaigns.ts, sms-settings.ts  # SMS drafts, preview, test send, send, detail; NextSMS settings (spec 0004)
+│       │   ├── webhooks/clerk.ts    # organization.created -> enqueues provisioning
+│       │   └── webhooks/nextsms.ts  # NextSMS delivery reports, /api/webhooks/nextsms/:key (key + verify token, no Clerk)
 │       ├── queue/
-│       │   └── provision-tenant.ts  # the actual Neon project creation + migration, run by the queue consumer
+│       │   ├── provision-tenant.ts  # the actual Neon project creation + migration, run by the queue consumer
+│       │   ├── send-sms.ts          # sms-send + sms-send-dlq: hands QUEUED chunks to NextSMS, crash safe
+│       │   └── sms-sweep.ts         # sms-sweep: one tenant's delivery report poll, expiry, re-enqueue, timeout
+│       ├── cron/
+│       │   └── sms-delivery-sweep.ts # every 30 min: enqueues one sms-sweep per tenant with SMS
 │       ├── db/catalog.ts             # catalog Drizzle client factory
 │       └── lib/
 │           ├── neon-api.ts           # Neon Management API wrapper (project create, findProjectByName)
@@ -91,7 +97,8 @@ ardhi_flow/
       /finance/transactions                    -> transactions
       /finance/reminder                          -> payment reminders
       /finance/reconciliation                     -> account reconciliation
-    /messaging                                  -> SMS campaigns (NextSMS)
+    /messaging/broadcasts                       -> SMS campaigns: dashboard, compose flow, detail sheet (NextSMS)
+    /messaging/templates                        -> reusable message templates
     /reports                                     -> reporting
 ```
 
@@ -119,6 +126,17 @@ Clerk organization.created webhook -> src/worker/routes/webhooks/clerk.ts (verif
        5. log a provisioning_events row at each step
 ```
 
+```
+SMS campaign send (async, spec 0004):
+POST /api/campaigns/:id/send (authed chain)
+  -> resolve audience (lib/sms-audience.ts), check cost vs balance, claim DRAFT -> SENDING once
+  -> insert QUEUED sms_messages in 500 row chunks, enqueue one SMS_SEND_QUEUE message per chunk, 202
+  -> queue/send-sms.ts: claim rows (submitAttemptedAt), call NextSMS /text/single or /text/multi, record results, finalise
+Delivery: NextSMS -> POST /api/webhooks/nextsms/:key (catalog key lookup -> getTenantDbForOrg -> verify token)
+  backed by cron */30 -> SMS_SWEEP_QUEUE -> queue/sms-sweep.ts (polls /v2/reports, expires, re-enqueues orphaned chunks)
+The webhook, consumers and cron reach the catalog only through lib/sms-webhook-keys.ts and a tenant only through getTenantDbForOrg.
+```
+
 ## Key Architectural Decisions
 
 ### One Worker, one deploy, same-origin API + SPA
@@ -131,7 +149,7 @@ Each tenant gets a dedicated Neon Postgres project rather than a shared database
 A Clerk "organization" *is* a tenant. The session JWT's `org_id` claim is the only thing the Worker trusts to resolve which Neon project to talk to — there's no separate "tenant ID" concept the app manages itself. This means Clerk's org lifecycle (create/delete/switch) directly drives provisioning lifecycle, which is powerful but also means an unhandled Clerk event (see: no `organization.deleted` handling yet) has real consequences for cleanup.
 
 ### Soft delete over hard delete
-Contacts, projects, plots and accounts use `isDeleted: boolean` rather than removing rows. Contracts, payments and expenses do not have the column yet: their DELETE routes remove the row permanently. This preserves referential integrity for historical records (a deleted contact shouldn't break the payment history that references it) at the cost of every read query needing an explicit `isDeleted = false` filter — there's no Postgres-level enforcement of this, so a forgotten filter is a real bug class to watch for in new routes.
+Every tenant-schema table with a delete operation uses `isDeleted: boolean` rather than removing rows. This preserves referential integrity for historical records (a deleted contact shouldn't break the payment history that references it) at the cost of every read query needing an explicit `isDeleted = false` filter — there's no Postgres-level enforcement of this, so a forgotten filter is a real bug class to watch for in new routes.
 
 ## Environment Variables
 
@@ -165,7 +183,7 @@ All secrets are read from `.dev.vars` locally and set via `wrangler secret put <
 **Tenant DB** (one project per org, identical schema across tenants):
 - **contacts** — clients, land sellers, auditors, ICT support, surveyors, sales agents (`contact_type` enum); next-of-kin fields; optional `clerk_user_id` for future self-service portal login; `sms_opt_out`
 - **projects** — a land acquisition: acquisition date/value, region/district/ward, survey & TP (town-planning) status, `number_of_plots`
-- **plots** — belongs to a project; `availability` (AVAILABLE/SOLD); `active_contract_id` (no FK in the Drizzle schema by design, and no migration adds one yet — see AGENTS.md); belongs optionally to a contact
+- **plots** — belongs to a project; `availability` (AVAILABLE/SOLD); `active_contract_id` (no DB-level FK by design — see AGENTS.md); belongs optionally to a contact
 - **accounts** — bank accounts / mobile wallets money moves through
 - **plot_sale_contracts** — the installment contract on a plot: client, optional sales agent, purchase plan (FLAT_RATE/DOWNPAYMENT), term, financed amount, commission snapshot, delinquency tracking, cancellation fields. DB-enforced: a plot can have at most one ACTIVE/DELINQUENT contract at a time.
 - **contract_installments** — the generated payment schedule per contract; amount due/paid/penalty/waived, status (DUE/PARTIAL/PAID), reschedule count
@@ -175,6 +193,8 @@ All secrets are read from `.dev.vars` locally and set via `wrangler secret put <
 - **commission_settings** — tenant-wide default commission % and payout-tranche count, seeded onto new contracts
 - **commission_payouts** — per-contract commission tranches, released as the client actually pays, each optionally linked to the payment that triggered it
 - **expenses** — cash outflows (land acquisition, salary, rent, commission settlement, etc.), optionally linked to an account, payee contact, project, and/or commission payout
-- **sms_campaigns / sms_messages / sms_delivery_events** — NextSMS integration: campaign definitions, individual sent messages (with cost, segment count, provider message id), and an append-only webhook delivery log
+- **sms_settings** — the tenant's own NextSMS account (one row): encrypted API token and webhook verify token, sender ID, webhook key
+- **sms_campaigns / sms_messages / sms_delivery_events** — NextSMS integration: campaign definitions with audience rules (not lists), individual sent messages (with cost, segment count, provider message id, chunk `batch_ref`, crash safety `submit_attempted_at`), and an append-only delivery log (`source` webhook or poll)
+- Catalog `tenant_projects.sms_webhook_key` — the unguessable path segment of each tenant's NextSMS webhook URL
 
 See `drizzle/tenant/schema.ts` and `drizzle/catalog/schema.ts` for full column definitions, indexes, and relations — they're the source of truth, this is a summary.
