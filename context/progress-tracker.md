@@ -43,8 +43,8 @@ Last updated: 2026-10-29 (sales contract creation, spec 0005)
 | [~] | 13 | Migration fan-out for live tenants | **Confirmed built**: `scripts/migrate-tenants.ts` / `migrate-tenants-pg.ts` implement the fan-out job, with per-org dry-run, apply, and schema-version tracking. `SCAFFOLD_NOTES.md` and `project-overview.md` no longer claim it's unbuilt/out of scope. Remaining gap: never run against live infrastructure (see Known Blockers). |
 | [ ] | 14 | R2 wiring for tenant files | `TENANT_FILES` binding declared in `wrangler.jsonc`, not yet attached to any request context. |
 | [ ] | 15 | Real health checks + observability | `/api/health` returns 200 unconditionally; no structured logging/error tracking beyond Hono's request logger (PostHog error tracking is separately configured client-side — see `library-docs.md`, but that's not the same as server-side observability). |
-| [ ] | 16 | Automated tests + CI | No test framework installed, no CI workflow beyond a PR labeler action. |
-| [ ] | 17 | Encryption key rotation strategy | No rotation/backup procedure documented for `TENANT_CONN_ENCRYPTION_KEY`. |
+| [~] | 16 | Automated tests + CI | Vitest and Playwright are set up in `apps/web` and cover part of the app. No CI workflow beyond a PR labeler action. |
+| [~] | 17 | Encryption key rotation strategy | Keyring (`TENANT_CONN_KEYRING`), rotation script and runbook built (spec 0003). Scheduled and emergency drills still open. |
 
 ---
 

@@ -211,7 +211,7 @@ export const plots = pgTable(
 
         // Holds the currently active/delinquent contract (plot is not sellable while set)
         // NOTE: Do not declare a Drizzle-level FK here to avoid circular table init typing.
-        // The actual FK is created in migrations.
+        // No migration adds the FK either (docs/scope/scope.md, item 27).
         activeContractId: uuid('active_contract_id'),
 
         unsurveyedSize: numeric('unsurveyed_size').notNull(),

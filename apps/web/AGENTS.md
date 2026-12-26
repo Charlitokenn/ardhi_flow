@@ -32,6 +32,8 @@ The product itself: a React 19 SPA and the Hono 4 Cloudflare Worker, built toget
 pnpm -F @ardhiflow/web dev      # Vite dev (Worker runs inside the dev server)
 pnpm -F @ardhiflow/web build    # tsc -b && vite build
 pnpm -F @ardhiflow/web lint     # eslint .
+pnpm -F @ardhiflow/web test     # vitest run (unit and component tests, beside the source)
+pnpm -F @ardhiflow/web test:e2e # Playwright; every spec skips without E2E_CLERK_USER_ID
 pnpm -F @ardhiflow/web deploy   # build && wrangler deploy
 
 # Database
@@ -40,6 +42,7 @@ pnpm -F @ardhiflow/web db:migrate:catalog    # apply to the catalog DB
 pnpm -F @ardhiflow/web db:generate:tenant    # emit tenant migration SQL only
 pnpm -F @ardhiflow/web provision:tenant      # create one tenant Neon project
 pnpm -F @ardhiflow/web migrate:tenants       # fan SQL out to live tenants
+pnpm -F @ardhiflow/web rotate:keys           # rotate the tenant connection key (read docs/runbooks/encryption-key-rotation.md first)
 ```
 
 ## Conventions
@@ -50,9 +53,13 @@ pnpm -F @ardhiflow/web migrate:tenants       # fan SQL out to live tenants
 - A new resource route = a new file in `src/worker/routes/`, registered in `src/worker/index.ts`, validated with `zValidator` against a `drizzle-zod` schema (from `packages/shared-schema` where shared with mobile).
 - A write that spans several tables goes through one `db.batch()` (Neon HTTP runs it as one transaction). Generate child row ids in the Worker (`crypto.randomUUID()`) so rows can reference each other inside the batch; raw `db.execute(sql\`...\`)` statements are batchable too. Map failures by constraint name read from the error (walk `cause`), as `POST /api/contracts` does (spec 0005).
 - Plot ownership fields (`availability`, `activeContractId`, `contactId`) change only through the sale write in `POST /api/contracts`; the plot create, update and bulk schemas omit them. `DELETE /api/contracts/:id` is gated with 409 until a cancellation feature exists.
+- `clerkAuth()` checks organization membership, not role. An admin only route must check `c.get('orgRole') !== 'org:admin'` itself, as `company-settings.ts`, `sms-settings.ts` and `message-templates.ts` do.
 
 ## Gotchas
 
+- **Payments do not touch installments.** `POST /api/payments` writes no allocations and leaves installment `amountPaid` and `status` alone. `DELETE /api/payments/:id` removes its allocations by cascade but does not change them either. Client balances are worked out from installments (`src/client/lib/contract-balance.ts`), so they do not move when a payment is saved or deleted.
+- **`createdBy` on payments and expenses comes from the request body**, so it does not prove who acted. New routes should stamp `c.get('userId')`, as contracts, campaigns and message templates do.
+- **A suspended tenant can keep working for up to 5 minutes**, because `getTenantDbForOrg()` checks `status` only when the KV cache misses.
 - **Tenant migrations are never applied by drizzle-kit.** `drizzle.tenant.config.ts` points at the catalog URL only to generate SQL; applying that SQL to each tenant DB is the queue consumer's and `scripts/migrate-tenants*.ts`'s job.
 - **R2 binding name mismatch.** `wrangler.jsonc` binds the bucket as `ardhi_flow_tenant_files`, but `src/worker/types.ts` declares `TENANT_FILES: R2Bucket`, and no route reads it yet (R2 wiring is a planned scope item). Resolve the name before writing the first upload route.
 - **Only `/api/*` reaches the Worker.** `run_worker_first: ["/api/*"]` in `wrangler.jsonc`; anything else gets the SPA fallback from Workers Assets. The presence websocket must live under `/api/party/*`, not `/party/*`.

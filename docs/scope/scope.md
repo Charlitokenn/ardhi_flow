@@ -310,8 +310,8 @@ table.
 
 ### 17. Encryption key rotation strategy · in-progress
 
-`TENANT_CONN_ENCRYPTION_KEY` has no documented rotation or backup procedure. Losing it loses access to every tenant's
-connection string. Designed in spec 0003: a versioned keyring, an operator script for scheduled and emergency rotation,
+The keys in `TENANT_CONN_KEYRING` encrypt every tenant's connection string, so losing every copy loses access to all of
+them. The script and runbook exist, but the drills are still open. Designed in spec 0003: a versioned keyring, an operator script for scheduled and emergency rotation,
 and a runbook. **Done when:** a rotation procedure exists and has been exercised at least once without breaking any
 tenant connection.
 code in `src/worker/lib/crypto.ts`, `src/worker/lib/resilient-neon.ts`, `src/worker/lib/neon-api.ts`, `src/worker/middleware/tenant-resolver.ts`, `scripts/rotate-keys.ts`, `drizzle/catalog/schema.ts`, `docs/runbooks/encryption-key-rotation.md`
@@ -352,9 +352,9 @@ opened.
 
 ### 27. Database key on plot active contract · needs a decision · from spec 0005
 
-`AGENTS.md` says the real foreign key on `plots.active_contract_id` lives in the migration SQL, but no migration adds it.
-**Done when:** a recorded decision either adds the constraint (with a check that existing rows satisfy it) or removes
-the claim from the docs.
+`plots.active_contract_id` has no real foreign key: the schema leaves it out on purpose, and no migration adds it.
+**Done when:** a recorded decision either adds the constraint (with a check that existing rows satisfy it) or accepts
+going without it. (The docs no longer claim the key exists.)
 
 - [ ] Decide on the constraint (spec): `/architect plot active contract foreign key`
 
@@ -380,7 +380,8 @@ Out of scope for v1, kept so the plan stays honest.
 - **Mobile apps**: not part of v1.
 - **Multi currency support**: not part of v1.
 - **Full double entry accounting**: expenses are a cash ledger, not a chart of accounts, for v1.
-- **Automated tests and CI**: no test framework or CI workflow beyond a PR labeler, called out as its own hardening
+- **Full test coverage and CI**: `apps/web` has Vitest and Playwright tests for part of the app, but no CI workflow
+  beyond a PR labeler, called out as its own hardening
   concern but explicitly out of scope for v1 in `project-overview.md`.
 
 ## Legend

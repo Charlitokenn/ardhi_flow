@@ -120,8 +120,9 @@ The code that exists follows current framework conventions reasonably well
 now, but a real production checklist is much longer than "is each API call
 correct":
 
-- **No tests.** `vitest` + `@cloudflare/vitest-pool-workers` were
-  recommended early on and never actually set up.
+- **Partial tests.** `apps/web` has Vitest unit and component tests and
+  Playwright end to end specs (`pnpm -F @ardhiflow/web test` / `test:e2e`).
+  Most routes have none yet.
 - **No CI/CD.** Nothing runs typecheck/lint/tests on push; deploys are
   manual.
 - **Never run against live infrastructure.** Every piece here compiles and
@@ -141,9 +142,10 @@ correct":
   the `provisioning_events` table.
 - **`/api/health` doesn't check anything real** — it returns 200 without
   touching the catalog DB, KV, or R2.
-- **No encryption key rotation strategy** for `TENANT_CONN_ENCRYPTION_KEY`.
-  Losing it means losing access to every tenant connection string; there's
-  no documented backup/rotation procedure.
+- **Encryption key rotation is built but not fully drilled.** Keys live in
+  the `TENANT_CONN_KEYRING` secret, with a script (`rotate:keys`) and a
+  runbook (`docs/runbooks/encryption-key-rotation.md`). The scheduled and
+  emergency drills in spec 0003 are still open.
 - R2 wiring, already flagged below, is still unbuilt. The migration
   fan-out job (`scripts/migrate-tenants.ts` / `migrate-tenants-pg.ts`) is now
   built, but like everything else here, hasn't been run against live

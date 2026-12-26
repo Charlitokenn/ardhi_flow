@@ -41,7 +41,7 @@ pnpm -F @ardhiflow/web migrate:tenants:pg          # same job over the Postgres 
 
 ## Gotchas
 
-- **`plots.activeContractId` has no foreign key anywhere.** The comment in `tenant/schema.ts` says a migration creates it, but none does (scope item 27). The database will not catch a stale value. `sms_campaigns.template_id` is the working example of the pattern: its key is hand written in `0008_sms_send_flow.sql`.
+- **`plots.activeContractId` has no foreign key anywhere.** The schema leaves it out to avoid a circular table init, and no migration adds it (scope item 27). The database will not catch a stale value. `sms_campaigns.template_id` is the working example of the pattern: its key is hand written in `0008_sms_send_flow.sql`.
 - **The Worker and the scripts find migrations differently.** The Worker bundles every `migrations/*.sql` file, the scripts read `_journal.json`. A hand written file with no journal entry reaches new tenants but never existing ones.
 - **Not every table can be soft deleted.** Only `contacts`, `projects`, `accounts`, `plots`, `sms_campaigns` and `message_templates` have `isDeleted`.
 

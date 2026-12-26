@@ -55,8 +55,8 @@
 | 13 | Migration fan-out for live tenants | A job that applies a schema change to every already-provisioned tenant project, not just brand-new ones at creation time (distinct from the one-time migration applied during provisioning) |
 | 14 | R2 wiring for tenant files | Wire `TENANT_FILES` R2 binding into the tenant-resolver context (or a sibling middleware) the same way `tenantDb` is, scoped to `tenant.r2Prefix` — currently declared in `wrangler.jsonc` but not attached to any request context |
 | 15 | Real health checks + observability | `/api/health` currently returns 200 unconditionally without touching the catalog DB, KV, or R2 — make it check real dependencies; add structured logging/error tracking beyond Hono's basic request logger |
-| 16 | Automated tests + CI | No `vitest`/`@cloudflare/vitest-pool-workers` setup and no CI pipeline exist today — `npx tsc -b && npx eslint . && npx vite build` is the current (manual) verification bar |
-| 17 | Encryption key rotation strategy | `TENANT_CONN_ENCRYPTION_KEY` has no documented rotation/backup procedure; losing it loses access to every tenant's connection string |
+| 16 | Automated tests + CI | `apps/web` has Vitest and Playwright tests for part of the app; no CI pipeline runs them. `npx tsc -b && npx eslint . && pnpm test && npx vite build` is the current (manual) verification bar |
+| 17 | Encryption key rotation strategy | Keyring (`TENANT_CONN_KEYRING`), rotation script and runbook are built (spec 0003); the scheduled and emergency drills are still open |
 
 ---
 

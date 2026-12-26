@@ -66,7 +66,7 @@ function PlotsPage() {
 
 - Each resource gets its own Hono sub-app in `src/worker/routes/<resource>.ts`, chained with `.get()/.post()/.patch()/.delete()`, exported as a default and mounted in `src/worker/index.ts` via `.route('/resource', resourceRoute)`.
 - Validate every mutating request body with `zValidator('json', createInsertSchema(table).omit({...}))` — see `plots.ts` for the canonical shape (omit `id`, `createdAt`, `updatedAt` on insert; `.partial()` the same schema for PATCH).
-- List/get queries filter soft-deleted rows explicitly (`eq(table.isDeleted, false)`) — there's no DB-level enforcement of this, so it must be added by hand in every new query. Don't forget it.
+- On tables that have `isDeleted`, list/get queries filter soft-deleted rows explicitly (`eq(table.isDeleted, false)`) — there's no DB-level enforcement of this, so it must be added by hand in every new query. Don't forget it.
 - Access the tenant DB only via `c.get('tenantDb')` (populated by `tenantResolver()` middleware) — never open a Neon connection directly inside a route handler.
 - Return `c.json({ error: '...' }, statusCode)` for error paths (404 for not-found, 409 for state conflicts like an inactive tenant) — keep this shape consistent so the client's error handling stays simple.
 
@@ -89,7 +89,10 @@ function PlotsPage() {
 
 ## Testing
 
-**No automated tests exist in this project, and none are configured** (no Vitest, no Playwright, no test script in `package.json`). `SCAFFOLD_NOTES.md` explicitly flags this as a known gap, not an oversight to silently "fix" by inventing a test framework choice — if Charles wants tests added, that's a decision to make explicitly, not to infer.
+`apps/web` uses **Vitest** for unit and component tests and **Playwright** for end to end specs. No CI runs either, so run them by hand.
+
+- Unit and component tests sit beside the source as `*.test.ts` / `*.test.tsx`. Run them with `pnpm -F @ardhiflow/web test`. The default environment is node; a component test opts into the DOM with `// @vitest-environment jsdom` at the top of the file.
+- End to end specs live in `apps/web/e2e/*.spec.ts`. Run them with `pnpm -F @ardhiflow/web test:e2e`. They use the real dev server and a real tenant database, and every spec skips unless `E2E_CLERK_USER_ID` is set.
 
 ## Git / Commits
 
@@ -100,4 +103,4 @@ function PlotsPage() {
 
 - Linter: **ESLint 10** flat config (`eslint.config.js`) — `@eslint/js` recommended + `typescript-eslint` recommended + `eslint-plugin-react-hooks` + `eslint-plugin-react-refresh`. `react-refresh/only-export-components` is deliberately disabled for `main.tsx` and every file under `routes/**` (TanStack Router's file-route convention exports more than just the component, which the rule can't model — this is intentional, don't re-enable it project-wide).
 - No Prettier or other formatter is configured — match the existing formatting style in the file you're editing (this codebase mixes single/double quotes and tab/space indent between the original Vite scaffold files and newer worker/domain code; don't do a blanket reformat).
-- Run `npx tsc -b && npx eslint .` before considering any change done — this is the actual verification bar used when this codebase was built (see `SCAFFOLD_NOTES.md`), since there are no automated tests.
+- Run `npx tsc -b && npx eslint . && pnpm test` in `apps/web` before considering any change done. Lint already fails on existing code, so the bar there is no new errors.
