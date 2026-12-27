@@ -18,7 +18,7 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | #  | Feature                               | Phase      | Status      |
 |----|---------------------------------------|------------|-------------|
 | 1  | Multi tenant provisioning pipeline    | Foundation | existing    |
-| 2  | Auth and tenant scoped API middleware | Foundation | existing    |
+| 2  | Auth and tenant scoped API middleware | Foundation | in-progress |
 | 3  | App shell and routing                 | Foundation | existing    |
 | 4  | Contacts                              | Slice 1    | done        |
 | 5  | Projects and Plots                    | Slice 1    | existing    |
@@ -35,7 +35,7 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | 16 | Real health checks and observability  | Hardening  | planned     |
 | 17 | Encryption key rotation strategy      | Hardening  | in-progress |
 | 18 | Installment reminders and collections | Slice 1    | existing    |
-| 19 | Cached connection string protection   | Hardening  | planned     |
+| 19 | Cached connection string protection   | Hardening  | in-progress |
 | 20 | Rotation for other Worker secrets     | Hardening  | planned     |
 | 21 | Bulk set price per sqm                | Slice 1    | planned     |
 | 22 | Contract cancellation                 | Slice 1    | planned     |
@@ -54,11 +54,23 @@ Clerk `organization.created` webhook to Cloudflare Queue to Neon project creatio
 with an idempotency guard against duplicate Neon projects.
 code in `src/worker/queue/provision-tenant.ts`, `src/worker/routes/webhooks/clerk.ts`, `src/worker/lib/tenant-setup.ts`
 
-### 2. Auth and tenant scoped API middleware · existing
+### 2. Auth and tenant scoped API middleware · in-progress
 
 `clerkAuth()` verifies the Clerk session JWT, then `tenantResolver()` resolves the org to its tenant Neon connection and
 attaches a scoped Drizzle client, on every authed route.
+The chain works today. Spec 0007 hardens it. **Done when:** a locked tenant loses access within 60 seconds, only admins can
+delete records or send campaigns, and every failure gets a clear answer that leaks nothing.
+spec: [0007](../specs/0007-api-access-hardening/index.md)
 code in `src/worker/middleware/clerk-auth.ts`, `src/worker/middleware/tenant-resolver.ts`
+
+- [x] Design the hardening (spec): [0007](../specs/0007-api-access-hardening/index.md)
+- [ ] Build it: `/develop auth and tenant scoped API middleware`
+    - [ ] Clear errors, 60 second tenant cutoff, workspace screen, middleware tests (AC-5 to AC-11, AC-19)
+    - [ ] Login check, session problem screen, presence and request log (AC-1 to AC-4, AC-10 to AC-12)
+    - [ ] Admin and author rules, locked down fields, disabled actions (AC-14 to AC-17, AC-19)
+    - [ ] Rate limit, one front door, log settings, docs (AC-5, AC-6, AC-11, AC-13, AC-18)
+- [ ] Verify it: `/check verify auth and tenant scoped API middleware`
+- [ ] Test it: `/test auth and tenant scoped API middleware`
 
 ### 3. App shell and routing · existing
 
@@ -337,13 +349,18 @@ code in `src/worker/lib/crypto.ts`, `src/worker/lib/resilient-neon.ts`, `src/wor
 - [ ] Verify it: `/check verify encryption key rotation`
 - [ ] Test it: `/test encryption key rotation`
 
-### 19. Cached connection string protection · needs a decision · from spec 0003
+### 19. Cached connection string protection · in-progress · from spec 0003
 
 The tenant resolver keeps each tenant's decrypted connection string in KV for 5 minutes, outside the protection that the
 key rotation in spec 0003 adds. **Done when:** a decision is recorded on whether to encrypt cache values, shorten the
 time to live, or accept the exposure, and any chosen change is built.
 
-- [ ] Design the cache protection (spec): `/architect tenant cache connection string protection`
+Decided in spec 0007: stop storing the connection in KV and keep it only in memory, for 60 seconds. It is built with
+feature 2, so there is no separate build here.
+spec: [0007](../specs/0007-api-access-hardening/index.md)
+
+- [x] Design the cache protection (spec): [0007](../specs/0007-api-access-hardening/index.md)
+- [ ] Built and verified with feature 2 (AC-5, AC-6)
 
 ### 20. Rotation for other Worker secrets · needs a decision · from spec 0003
 
