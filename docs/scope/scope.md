@@ -64,11 +64,11 @@ spec: [0007](../specs/0007-api-access-hardening/index.md)
 code in `src/worker/middleware/clerk-auth.ts`, `src/worker/middleware/tenant-resolver.ts`
 
 - [x] Design the hardening (spec): [0007](../specs/0007-api-access-hardening/index.md)
-- [ ] Build it: `/develop auth and tenant scoped API middleware`
+- [x] Build it: `/develop auth and tenant scoped API middleware`
     - [x] Clear errors, 60 second tenant cutoff, workspace screen, middleware tests (AC-5 to AC-11, AC-19)
     - [x] Login check, session problem screen, presence and request log (AC-1 to AC-4, AC-10 to AC-12)
     - [x] Admin and author rules, locked down fields, disabled actions (AC-14 to AC-17, AC-19)
-    - [ ] Rate limit, one front door, log settings, docs (AC-5, AC-6, AC-11, AC-13, AC-18)
+    - [x] Rate limit, one front door, log settings, docs (AC-5, AC-6, AC-11, AC-13, AC-18)
 - [ ] Verify it: `/check verify auth and tenant scoped API middleware`
 - [ ] Test it: `/test auth and tenant scoped API middleware`
 

@@ -138,9 +138,10 @@ correct":
   errors carry a `requestId` you can search for (spec 0007), but nothing
   collects or alerts on them. Failed tenant setups do email the operator
   (spec 0006).
-- **The `workers.dev` and preview addresses are still on (spec 0007, task 12).**
-  Turn them off in a second deploy, after checking that the Clerk and NextSMS
-  webhooks use `https://app.ardhiflow.cc`.
+- **The next deploy turns off the `workers.dev` and preview addresses (spec 0007).**
+  Before it, point the Clerk webhook at
+  `https://app.ardhiflow.cc/api/webhooks/clerk`. On 2026-12-27 it still used the
+  `workers.dev` address, and would stop working. Check any NextSMS callback too.
 - **`/api/health` doesn't check anything real** — it returns 200 without
   touching the catalog DB, KV, or R2.
 - **Encryption key rotation is built but not fully drilled.** Keys live in

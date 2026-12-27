@@ -258,7 +258,7 @@ Ordered as Tracer Bullet: task 1 to 4 prove one thin path from the catalog to th
 
 **Slice 4: limits and front door**
 11. [x] Add the rate limit binding and middleware, satisfies **AC-13**
-12. [ ] Set the addresses and log settings in `wrangler.jsonc`, following the *Migration plan*, satisfies **AC-11**, **AC-18**
+12. [x] Set the addresses and log settings in `wrangler.jsonc`, following the *Migration plan*, satisfies **AC-11**, **AC-18**
 13. [x] Update the text of `tenant:admin lock` (`scripts/lib/tenant-admin-actions.ts` says 5 minutes) and the docs: `AGENTS.md` and `apps/web/AGENTS.md` (KV, permissions), both runbooks (60 seconds in place of 5 minutes, no KV copy), `SCAFFOLD_NOTES.md`, `context/architecture.md`, `context/library-docs.md`, the progress tracker and the UI registry, satisfies **AC-5**, **AC-6**, **AC-18**
 
 ## Migration plan

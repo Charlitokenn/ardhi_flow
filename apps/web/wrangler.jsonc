@@ -6,6 +6,17 @@
 	"compatibility_flags": [
 		"nodejs_compat"
 	],
+	// The app answers only at this address (spec 0007, AC-18). Clerk and NextSMS
+	// webhooks must use it too: with workers.dev off, a webhook that still points
+	// there fails without any sign in this Worker's logs.
+	"routes": [
+		{
+			"pattern": "app.ardhiflow.cc",
+			"custom_domain": true
+		}
+	],
+	"workers_dev": false,
+	"preview_urls": false,
 	// The Vite build emits the React app here. `not_found_handling` gives us
 	// SPA fallback (unmatched, non-asset routes resolve to index.html) so
 	// client-side routing works without a catch-all Worker route.
@@ -168,7 +179,10 @@
 			"enabled": true,
 			"head_sampling_rate": 1,
 			"persist": true,
-			"invocation_logs": true
+			// Off on purpose (spec 0007, AC-11). Cloudflare's own request log guesses
+			// which parts of a URL are secret, and misses some NextSMS webhook keys.
+			// src/worker/middleware/request-log.ts writes one masked line instead.
+			"invocation_logs": false
 		},
 		"traces": {
 			"enabled": false,
