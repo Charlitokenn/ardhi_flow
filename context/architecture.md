@@ -51,17 +51,22 @@ ardhi_flow/
 │       │   └── tenant-resolver.ts   # org_id -> tenant Neon connection, via lib/tenant-db.ts getTenantDbForOrg()
 │       ├── routes/                  # one file per resource: plots, contacts, projects, accounts, contracts, payments, expenses, dashboard
 │       │   ├── campaigns.ts, sms-settings.ts  # SMS drafts, preview, test send, send, detail; NextSMS settings (spec 0004)
-│       │   ├── webhooks/clerk.ts    # organization.created -> enqueues provisioning
+│       │   ├── webhooks/clerk.ts    # organization created (admit), updated (rename), deleted (lock)
+│       │   ├── workspace-status.ts  # is this org's workspace ready? skips tenantResolver (spec 0006)
 │       │   └── webhooks/nextsms.ts  # NextSMS delivery reports, /api/webhooks/nextsms/:key (key + verify token, no Clerk)
 │       ├── queue/
-│       │   ├── provision-tenant.ts  # the actual Neon project creation + migration, run by the queue consumer
+│       │   ├── provision-tenant.ts  # runs one setup attempt per message, and alerts on dead letters
 │       │   ├── send-sms.ts          # sms-send + sms-send-dlq: hands QUEUED chunks to NextSMS, crash safe
 │       │   └── sms-sweep.ts         # sms-sweep: one tenant's delivery report poll, expiry, re-enqueue, timeout
 │       ├── cron/
-│       │   └── sms-delivery-sweep.ts # every 30 min: enqueues one sms-sweep per tenant with SMS
+│       │   ├── sms-delivery-sweep.ts # every 30 min: enqueues one sms-sweep per tenant with SMS
+│       │   └── tenant-lifecycle-sweep.ts # every 30 min: restarts stuck setups, sends missing alerts and reminders
 │       ├── db/catalog.ts             # catalog Drizzle client factory
 │       └── lib/
-│           ├── neon-api.ts           # Neon Management API wrapper (project create, findProjectByName)
+│           ├── tenant-lifecycle.ts   # the only code that changes a tenant's status
+│           ├── tenant-setup.ts       # one resumable setup attempt
+│           ├── operator-alerts.ts    # emails to the operator
+│           ├── neon-api.ts           # Neon Management API wrapper (project create, findProjectsByName)
 │           ├── run-migration.ts       # applies generated SQL to a fresh tenant project
 │           ├── run-migration-pg.ts     # pg-based variant (see scripts/)
 │           ├── tenant-migrations.ts     # migration SQL loader
@@ -69,7 +74,7 @@ ardhi_flow/
 ├── drizzle/
 │   ├── catalog/                    # control-plane schema (orgs, tenant_projects, provisioning_events) + generated migrations
 │   └── tenant/                     # per-tenant schema (contacts, projects, plots, contracts, payments, commissions, expenses, SMS) + generated migrations
-├── scripts/                        # CLI equivalents of the queue consumer, for manual/backfill use (provision-tenant, migrate-tenants, seed-tenant)
+├── scripts/                        # CLI equivalents of the queue consumer, for manual/backfill use (tenant-admin, migrate-tenants, seed-tenant, rotate-keys)
 ├── marketing/                       # separate Astro site (own package.json, own AGENTS.md) — not part of this context system
 ├── context/                          # AI agent context files (this folder)
 ├── wrangler.jsonc                     # Worker config: bindings, KV/R2/Queue declarations, vars
@@ -115,15 +120,19 @@ Browser (React + TanStack Query)
 ```
 
 ```
-Tenant provisioning (async):
+Tenant provisioning (async, spec 0006). The saved status in tenant_projects drives it, the queue only starts it:
 Clerk organization.created webhook -> src/worker/routes/webhooks/clerk.ts (verifies Svix signature)
-  -> enqueues a message on TENANT_PROVISION_QUEUE
-  -> queue consumer (src/worker/queue/provision-tenant.ts):
-       1. findProjectByName() in Neon (idempotency check — Neon project creation is not safe to retry)
-       2. create Neon project via Management API
-       3. apply generated tenant schema SQL
-       4. AES-GCM encrypt the connection string, write a tenant_projects row to the catalog DB
-       5. log a provisioning_events row at each step
+  -> admitOrganization(): writes the row as `pending`, or `held` when over a limit (one org per person, ten a day)
+  -> enqueues {clerkOrgId} on TENANT_PROVISION_QUEUE
+  -> queue consumer -> runSetupAttempt() (lib/tenant-setup.ts):
+       1. claim a 10 minute lease on the row, so only one attempt runs
+       2. find the Neon project by saved id, then by exact name, else create it, and save its id at once
+       3. wait for the database, apply the missing tenant migrations
+       4. encrypt the connection string and set the row `active`
+     a failure stores a fixed error code and the time of the next attempt; the sixth one sets `failed`
+  backed by cron */30 -> cron/tenant-lifecycle-sweep.ts (stuck rows, missing alerts, deletion reminders)
+The browser waits on GET /api/workspace-status, checked in _org/route.tsx before any page loader runs.
+Clerk organization.deleted -> lockTenant(): `pending_deletion` for 30 days. Only `tenant:admin purge` deletes a database.
 ```
 
 ```
@@ -146,7 +155,7 @@ The Hono API and the built React SPA are served by the same Cloudflare Worker (`
 Each tenant gets a dedicated Neon Postgres project rather than a shared database with a `tenant_id` column on every table. This gives hard data isolation between customers (a bug can never leak one tenant's data into a query for another) at the cost of a provisioning step and a control-plane ("catalog") database that has to stay in sync with what actually exists in Neon. The catalog is treated as a cache of Neon's own state, not the sole source of truth — Neon project names are predictable (`tenant-{orgId}`) specifically so they can be looked up directly if the catalog and Neon ever disagree.
 
 ### Clerk Organizations as the tenant boundary
-A Clerk "organization" *is* a tenant. The session JWT's `org_id` claim is the only thing the Worker trusts to resolve which Neon project to talk to — there's no separate "tenant ID" concept the app manages itself. This means Clerk's org lifecycle (create/delete/switch) directly drives provisioning lifecycle, which is powerful but also means an unhandled Clerk event (see: no `organization.deleted` handling yet) has real consequences for cleanup.
+A Clerk "organization" *is* a tenant. The session JWT's `org_id` claim is the only thing the Worker trusts to resolve which Neon project to talk to — there's no separate "tenant ID" concept the app manages itself. This means Clerk's org lifecycle (create/delete/switch) directly drives provisioning lifecycle, which is why the webhook handles created, updated and deleted, and why a deleted org is locked and kept for 30 days instead of being removed (spec 0006).
 
 ### Soft delete for core records
 `contacts`, `projects`, `accounts`, `plots`, `sms_campaigns` and `message_templates` use `isDeleted: boolean` rather than removing rows. Payments, expenses and installment follow-up comments have no such column, so deleting one removes the row for good. This preserves referential integrity for historical records (a deleted contact shouldn't break the payment history that references it) at the cost of every read query on those tables needing an explicit `isDeleted = false` filter — there's no Postgres-level enforcement of this, so a forgotten filter is a real bug class to watch for in new routes.

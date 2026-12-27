@@ -34,6 +34,13 @@ Last updated: 2026-10-29 (NewContractSheet, spec 0005)
 - **Used in**: `_authed/_org/route.tsx` layout
 - **Notes**: Sources its nav items from `appConfig.sidebarMenu` in `constants/index.tsx` — add new top-level nav sections there, not by hardcoding in this file.
 
+### WorkspaceStatusScreen
+- **File**: `components/workspace-status-screen.tsx`
+- **Purpose**: What a customer sees while their workspace is not ready: setting up, failed, held, refused or unavailable (spec 0006).
+- **Props**: none. It reads `useWorkspaceStatus()` and keeps asking until the state is `ready`.
+- **Used in**: `_authed/_org/route.tsx`, in place of the app shell.
+- **Notes**: Must never request tenant data. Keeps Clerk's `OrganizationSwitcher` and `UserButton` in its header, so nobody gets stuck. The message area is a live region for screen readers.
+
 ### NavMain
 - **File**: `components/nav-main.tsx`
 - **Purpose**: Renders the sidebar nav list, including collapsible sub-menus (e.g. Finance's Transactions/Reminder/Reconciliation).

@@ -8,7 +8,7 @@ Two separate Postgres schemas. `catalog/` is the one control database that track
 
 | File | Owns |
 |---|---|
-| `catalog/schema.ts` | Organizations, tenant projects, provisioning events, key rotation runs |
+| `catalog/schema.ts` | Organizations, tenant projects and their setup status, provisioning events, key rotation runs. A tenant row can have no database yet (or no longer), so check `encrypted_connection_string` for null |
 | `tenant/schema.ts` | All business data, with the reasoning in comments |
 | `tenant/migrations/` | SQL applied to every tenant, in file name order |
 | `tenant/migrations/meta/_journal.json` | The list the ops scripts read (see Gotchas) |

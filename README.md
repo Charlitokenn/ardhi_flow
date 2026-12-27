@@ -90,7 +90,8 @@ Create two untracked files in `apps/web`. There are no example files to copy, an
 |---|---|
 | `VITE_CLERK_PUBLISHABLE_KEY` | Clerk key for the browser |
 | `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN`, `VITE_PUBLIC_POSTHOG_HOST`, `VITE_PUBLIC_POSTHOG_ASSETS_HOST` | PostHog analytics |
-| `CATALOG_DATABASE_URL`, `NEON_API_KEY`, `TENANT_CONN_KEYRING` | Same values as in `.dev.vars` |
+| `CATALOG_DATABASE_URL`, `NEON_API_KEY`, `TENANT_CONN_KEYRING`, `CLERK_SECRET_KEY` | Same values as in `.dev.vars` |
+| `DEFAULT_TENANT_REGION` | Optional. Neon region for new tenants, same value as in `wrangler.jsonc` |
 
 In the Clerk dashboard, add the `org_id`, `org_role` and `org_slug` claims to the session token.
 
@@ -101,13 +102,13 @@ In the Clerk dashboard, add the `org_id`, `org_role` and `org_slug` claims to th
 pnpm -F @ardhiflow/web db:migrate:catalog
 
 # Create a database for an existing Clerk organization
-pnpm -F @ardhiflow/web provision:tenant --org-id=org_xxx --name="Acme Plots"
+pnpm -F @ardhiflow/web tenant:admin start --org-id org_xxx
 
 # Optional: add sample data
 pnpm -F @ardhiflow/web seed:tenant --org-id=org_xxx
 ```
 
-In a deployed environment, provisioning runs by itself once a Clerk `organization.created` webhook points to `/api/webhooks/clerk`.
+In a deployed environment, provisioning runs by itself once a Clerk webhook for `organization.created`, `organization.updated` and `organization.deleted` points to `/api/webhooks/clerk`. The [tenant lifecycle runbook](docs/runbooks/tenant-lifecycle.md) covers approvals, failed setups, deletion and restore.
 
 On Windows, the tenant scripts fail in `cmd`. Run them from `apps/web` with `npx tsx scripts/<name>.ts` instead.
 

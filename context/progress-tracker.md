@@ -39,7 +39,7 @@ Last updated: 2026-10-29 (sales contract creation, spec 0005)
 
 | Status | # | Feature | Notes |
 |--------|---|---------|-------|
-| [ ] | 12 | Provisioning lifecycle completeness | `organization.deleted` not handled; no abuse protection on the provisioning webhook. |
+| [~] | 12 | Provisioning lifecycle completeness | Built from spec 0006 on 2026-12-27. Not deployed yet: the catalog migration, email setup, Clerk events and the practice run are open (`docs/runbooks/tenant-lifecycle.md`). |
 | [~] | 13 | Migration fan-out for live tenants | **Confirmed built**: `scripts/migrate-tenants.ts` / `migrate-tenants-pg.ts` implement the fan-out job, with per-org dry-run, apply, and schema-version tracking. `SCAFFOLD_NOTES.md` and `project-overview.md` no longer claim it's unbuilt/out of scope. Remaining gap: never run against live infrastructure (see Known Blockers). |
 | [ ] | 14 | R2 wiring for tenant files | `TENANT_FILES` binding declared in `wrangler.jsonc`, not yet attached to any request context. |
 | [ ] | 15 | Real health checks + observability | `/api/health` returns 200 unconditionally; no structured logging/error tracking beyond Hono's request logger (PostHog error tracking is separately configured client-side — see `library-docs.md`, but that's not the same as server-side observability). |
@@ -98,3 +98,8 @@ Next: `/check verify connect-broadcast-dashboard`; for desktop (distributed via 
 Files changed: `apps/marketing/astro.config.mjs` (`@astrojs/cloudflare` adapter, `@astrojs/react`, `session: false`, `imageService: 'compile'`), `wrangler.jsonc` (Worker entry `@astrojs/cloudflare/entrypoints/server`, `ASSETS` binding), `src/middleware.ts` (new: sets `locals.countryCode` from Cloudflare geolocation), `src/env.d.ts` (new: `App.Locals` type), `Pricing.astro` (removed import of a nonexistent `ui/button`); deps: React 19 + `lucide-react`/`radix-ui`/`clsx`/`tailwind-merge` for the pricing toggle, astro ^7.4.0 and wrangler ^4.152.0 (adapter peer ranges).
 Decisions: kept on demand rendering (index and Pricing set `prerender = false` for country aware pricing) and added the adapter, rather than making the site static. Nothing set `countryCode` before, so every visitor got the non-Tanzania copy.
 Next: `wrangler deploy` now deploys a Worker plus assets, not assets only.
+
+**Provisioning lifecycle completeness (spec 0006)** (2026-12-27)
+Files changed: worker: `lib/tenant-lifecycle.ts`, `lib/tenant-setup.ts`, `lib/operator-alerts.ts`, `cron/tenant-lifecycle-sweep.ts`, `routes/workspace-status.ts` (all new), `queue/provision-tenant.ts`, `routes/webhooks/clerk.ts`, `durable-objects/tenant-presence.ts`, `lib/neon-api.ts`. Catalog migration `0003_tenant_lifecycle`. Client: `components/workspace-status-screen.tsx`, `lib/workspace-status.ts`, `lib/org-query-key.ts` (new), `_org/route.tsx`, `main.tsx`, `router.tsx`. Scripts: `tenant-admin.ts` replaces `provision-tenant.ts`.
+Decisions: the organization id goes into every query key through one `queryKeyHashFn` instead of editing each key. The support address in the app changed to `support@ardhiflow.cc`. A restore checks that the new organization is empty before it pauses it, and once more after.
+Next: follow "First time setup" and the practice run in `docs/runbooks/tenant-lifecycle.md`, then `/check verify provisioning lifecycle completeness`.

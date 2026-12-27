@@ -52,7 +52,7 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 
 Clerk `organization.created` webhook to Cloudflare Queue to Neon project creation to schema migration to catalog write,
 with an idempotency guard against duplicate Neon projects.
-code in `src/worker/queue/provision-tenant.ts`, `src/worker/routes/webhooks/clerk.ts`, `scripts/provision-tenant.ts`
+code in `src/worker/queue/provision-tenant.ts`, `src/worker/routes/webhooks/clerk.ts`, `src/worker/lib/tenant-setup.ts`
 
 ### 2. Auth and tenant scoped API middleware · existing
 
@@ -291,12 +291,13 @@ organizations are limited, and a deleted organization is locked and kept for 30 
 any step finishes on the same Neon project, a burst of new organizations cannot exhaust the Neon project quota, and
 deleting an org in Clerk locks its tenant until you remove or restore it.
 spec: [0006](../specs/0006-tenant-provisioning-lifecycle/index.md)
+code in `src/worker/lib/tenant-lifecycle.ts`, `src/worker/lib/tenant-setup.ts`, `src/worker/routes/workspace-status.ts`, `src/client/components/workspace-status-screen.tsx`, `scripts/tenant-admin.ts`, `docs/runbooks/tenant-lifecycle.md`
 
 - [x] Design the cleanup and abuse protection approach (spec): `/architect provisioning lifecycle completeness`
 - [ ] Build it: `/develop provisioning lifecycle completeness`
-    - [ ] Saved status end to end: catalog migration, claimed setup, setup screen (AC-1, AC-3, AC-7, AC-23)
-    - [ ] Recovery and alerts: resume, spaced retries, sweep, emails, Try again (AC-2, AC-4 to AC-6, AC-8, AC-9, AC-14, AC-15)
-    - [ ] Limits and approvals, with the operator command (AC-10 to AC-14)
+    - [x] Saved status end to end: catalog migration, claimed setup, setup screen (AC-1, AC-3, AC-7, AC-23)
+    - [x] Recovery and alerts: resume, spaced retries, sweep, emails, Try again (AC-2, AC-4 to AC-6, AC-8, AC-9, AC-14, AC-15)
+    - [x] Limits and approvals, with the operator command (AC-10 to AC-14)
     - [ ] Deletion: lock, unlock, reminders, purge, restore, runbook (AC-16 to AC-22)
 - [ ] Verify it: `/check verify provisioning lifecycle completeness`
 - [ ] Test it: `/test provisioning lifecycle completeness`

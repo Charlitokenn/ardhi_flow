@@ -31,7 +31,7 @@ src/
     routes/
       health.ts
       plots.ts          # example tenant-scoped route (list/create plots)
-      webhooks/clerk.ts # organization.created -> enqueues provisioning
+      webhooks/clerk.ts # organization created, updated, deleted
     queue/
       provision-tenant.ts # the actual Neon project creation + migration
     lib/
@@ -42,7 +42,7 @@ drizzle/
   catalog/    # control-plane schema (orgs, tenant_projects, provisioning_events)
   tenant/     # per-tenant schema (starter: buyers, plots, installments)
 scripts/
-  provision-tenant.ts   # manual/backfill CLI, reuses the same lib functions
+  tenant-admin.ts       # operator command: approve, retry, lock, restore, purge
 ```
 
 **Route tree** (`src/client/routes/`, file-based via `@tanstack/router-plugin`):
@@ -77,7 +77,7 @@ scripts/
    - `wrangler r2 bucket create ardhi-flow-tenant-files`
    - Queues are created automatically on first `wrangler deploy` given the `queues` config, but double check in the dashboard
 2. Set secrets: copy `.dev.vars.example` → `.dev.vars` and `.env.example` → `.env` for local dev (including `VITE_CLERK_PUBLISHABLE_KEY` now), and `wrangler secret put <NAME>` for each in production
-3. In the Clerk dashboard: customize the session token to include `org_id`, `org_role`, `org_slug` claims (Sessions → Edit), and add a webhook endpoint for `organization.created` pointing at `/api/webhooks/clerk`
+3. In the Clerk dashboard: customize the session token to include `org_id`, `org_role`, `org_slug` claims (Sessions → Edit), and add a webhook endpoint for `organization.created`, `organization.updated` and `organization.deleted` pointing at `/api/webhooks/clerk`
 4. Replace the starter tenant schema (`buyers`/`plots`/`installments`) with your real domain model, then `npm run db:generate:tenant` — the plots page is meant as a pattern to copy, not a page to keep as-is
 5. Run `npm run db:generate:catalog` + `npm run db:migrate:catalog` against your real catalog Neon project to actually create its tables (the SQL is generated, but nothing has been applied anywhere yet)
 6. Wire R2 into the tenant-resolver's context (or a separate middleware) the same way `tenantDb` is, scoped to `tenant.r2Prefix`
@@ -101,12 +101,10 @@ current docs rather than trusting memory. Two real gaps found and fixed:
   failure after project creation but before the catalog write would have
   silently spawned a second, orphaned Neon project on redelivery. Both the
   queue consumer and the CLI script now check for an existing project by
-  name first (`findProjectByName` in `lib/neon-api.ts`) and refuse to
-  duplicate — instead logging a `provisioning_conflict` event for manual
-  reconciliation. **Known limitation of this fix**: it stops duplication,
-  but doesn't self-heal — an org that hits this path stays unprovisioned
-  (tenant resolver returns 404) until someone manually reconciles via the
-  Neon console or `scripts/provision-tenant.ts`.
+  name first (in `lib/neon-api.ts`) and refuse to
+  duplicate. That first fix did not repair itself. Since spec 0006 a retry
+  finds the existing project (`findProjectsByName`) and continues on it, so
+  nobody has to reconcile by hand. See `docs/runbooks/tenant-lifecycle.md`.
 
 Confirmed correct as-is: the Hono RPC chaining pattern (`app.route()` calls
 chained together, exporting `typeof routes` not `typeof app`) and the
@@ -129,17 +127,16 @@ correct":
   builds, but no live Neon account, Clerk instance, or Cloudflare account
   was available while building it — the actual provisioning flow, webhook
   delivery, and auth flow have not been exercised end to end in a browser.
-- **No cleanup path.** Only `organization.created` is handled. Deleting or
-  renaming an org in Clerk currently orphans its Neon project and catalog
-  row — no `organization.deleted` handling.
-- **No abuse protection on provisioning.** Nothing stops a burst of webhook
-  deliveries (malicious or buggy) from exhausting your Neon project quota.
+- **Tenant lifecycle is built but not practiced live (spec 0006).** Deleted
+  organizations are locked and kept for 30 days, new ones are limited, and
+  failed setups recover and email you. The first time setup and the practice
+  run in `docs/runbooks/tenant-lifecycle.md` are still open.
 - **No CORS config.** Fine today since the Worker serves both API and
   assets same-origin; becomes a real gap the moment a separate client
   (mobile app, marketing site) needs to call the API.
 - **No observability beyond Hono's basic request logger.** No structured
-  logging, no error tracking, no alerting on provisioning failures beyond
-  the `provisioning_events` table.
+  logging and no error tracking. Failed tenant setups do email the operator
+  (spec 0006).
 - **`/api/health` doesn't check anything real** — it returns 200 without
   touching the catalog DB, KV, or R2.
 - **Encryption key rotation is built but not fully drilled.** Keys live in

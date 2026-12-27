@@ -1,4 +1,4 @@
-// Shared by the CLI scripts (scripts/provision-tenant.ts,
+// Shared by the CLI scripts (scripts/tenant-admin.ts,
 // scripts/migrate-tenants.ts) that need the full list of tenant migration
 // SQL files. Unlike the Worker (src/worker/lib/tenant-migrations.ts, which
 // has to bundle each file explicitly via `?raw` since Workers can't read the

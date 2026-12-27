@@ -74,7 +74,7 @@ function PlotsPage() {
 
 - Worker: return typed JSON error bodies with an appropriate HTTP status, as above. There's no global Hono error boundary/`onError` handler configured yet — if you add one, document it here.
 - Client: mutations check `res.ok` and `throw new Error(...)` on failure inside `mutationFn`; surface errors via the mutation's `isError`/`error` state in the UI (see `plots.tsx`), and consider a `sonner` toast for user-facing failures.
-- Queue consumer (`provision-tenant.ts`): any thrown error causes Cloudflare Queues to redeliver the whole message — provisioning steps must stay idempotent (see the `findProjectByName` guard in `neon-api.ts`) rather than assuming "it'll just retry cleanly."
+- Queue consumer (`provision-tenant.ts`): the attempt count and the next attempt time live in the catalog, not in the queue. Every setup step can run twice, because the next attempt continues from what the catalog and Neon already hold (`lib/tenant-setup.ts`). Store fixed error codes only, never a raw reply or a driver message.
 
 ## State Management
 

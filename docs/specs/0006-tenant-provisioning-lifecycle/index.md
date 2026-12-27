@@ -1,7 +1,7 @@
 # 0006. Make the tenant provisioning lifecycle recover, limit and clean up
 
 **Date**: 2026-12-27
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
@@ -300,25 +300,25 @@ All screens keep a way to switch organization and sign out, so nobody gets trapp
 Tracer Bullet: slice 1 is a thin working thread through catalog, queue, API and screen. Each later slice thickens it.
 
 **Slice 1: a saved status, end to end**
-1. Catalog migration for the full model above, with the CHECK constraint and creator index. Make the rotation, fan out and seed scripts skip rows without a connection. Satisfies **AC-23**
-2. `tenant-lifecycle.ts` with admission (limits come in slice 3), claim and finish. Rewrite the consumer around the lease. Batch size 1. Satisfies **AC-1**, **AC-3**
-3. `GET /api/workspace-status`, the setup screen and the organization switcher on it. Satisfies **AC-1**, **AC-7**
+1. [x] Catalog migration for the full model above, with the CHECK constraint and creator index. Make the rotation, fan out and seed scripts skip rows without a connection. Satisfies **AC-23**
+2. [x] `tenant-lifecycle.ts` with admission (limits come in slice 3), claim and finish. Rewrite the consumer around the lease. Batch size 1. Satisfies **AC-1**, **AC-3**
+3. [x] `GET /api/workspace-status`, the setup screen and the organization switcher on it. Satisfies **AC-1**, **AC-7**
 
 **Slice 2: recovery and alerts**
-4. Resume an existing project, error codes in place of raw Neon replies, timeouts. Satisfies **AC-2**
-5. Spaced retries, `failed`, the dead letter consumer with its own queue case, the sweep. Satisfies **AC-4**, **AC-5**
-6. `operator-alerts.ts` with early, failed and repeat sending. Satisfies **AC-14**, **AC-15**
-7. `retry` and `start` endpoints, failed and missing screens, organization id in the query keys. Satisfies **AC-6**, **AC-8**, **AC-9**
+4. [x] Resume an existing project, error codes in place of raw Neon replies, timeouts. Satisfies **AC-2**
+5. [x] Spaced retries, `failed`, the dead letter consumer with its own queue case, the sweep. Satisfies **AC-4**, **AC-5**
+6. [x] `operator-alerts.ts` with early, failed and repeat sending. Satisfies **AC-14**, **AC-15**
+7. [x] `retry` and `start` endpoints, failed and missing screens, organization id in the query keys. Satisfies **AC-6**, **AC-8**, **AC-9**
 
 **Slice 3: limits**
-8. Person and daily limits under the lock, held and refused screens, held alert. Satisfies **AC-10**, **AC-11**, **AC-12**, **AC-14**
-9. `tenant:admin` with `list`, `start`, `approve`, `refuse`, `retry`, `sync`. Remove `provision:tenant`, and update every mention of it: `README.md`, `apps/web/AGENTS.md`, `SCAFFOLD_NOTES.md`, and `architecture.md`, `code-standards.md` and `library-docs.md` in `context/`. Satisfies **AC-13**
+8. [x] Person and daily limits under the lock, held and refused screens, held alert. Satisfies **AC-10**, **AC-11**, **AC-12**, **AC-14**
+9. [x] `tenant:admin` with `list`, `start`, `approve`, `refuse`, `retry`, `sync`. Remove `provision:tenant`, and update every mention of it: `README.md`, `apps/web/AGENTS.md`, `SCAFFOLD_NOTES.md`, and `architecture.md`, `code-standards.md` and `library-docs.md` in `context/`. Satisfies **AC-13**
 
 **Slice 4: deletion**
-10. Handle `organization.deleted` and `organization.updated`, clear the cache, `lock` and `unlock`, status checks in `TenantPresence`. Satisfies **AC-16**, **AC-17**, **AC-21**, **AC-22**
-11. Due reminders and `purge`. Satisfies **AC-18**, **AC-19**
-12. `restore`. Satisfies **AC-20**
-13. Runbook `docs/runbooks/tenant-lifecycle.md`, a practice run of lock, restore and purge on a throwaway organization, then lock Rare Designs. Satisfies **AC-19**, **AC-20**, **AC-21**
+10. [x] Handle `organization.deleted` and `organization.updated`, clear the cache, `lock` and `unlock`, status checks in `TenantPresence`. Satisfies **AC-16**, **AC-17**, **AC-21**, **AC-22**
+11. [x] Due reminders and `purge`. Satisfies **AC-18**, **AC-19**
+12. [x] `restore`. Satisfies **AC-20**
+13. [ ] Runbook `docs/runbooks/tenant-lifecycle.md`, a practice run of lock, restore and purge on a throwaway organization, then lock Rare Designs. Satisfies **AC-19**, **AC-20**, **AC-21**
 
 ## Consequences
 

@@ -19,19 +19,26 @@
 
 - **Networkless JWT verification on Workers**: `CLERK_JWT_KEY` (Dashboard → API Keys → PEM Public Key) is passed alongside `secretKey` to `verifyToken()`/`authenticateRequest()` specifically so verification happens without a network round-trip to Clerk's Backend API — required for good latency on Cloudflare's V8 isolate runtime. If `jwtKey` is omitted, Clerk falls back to a live JWKS fetch, which is slower and adds an external dependency to every authed request. This is already wired correctly in `middleware/clerk-auth.ts` — don't remove the `jwtKey` option when touching this file.
 - The session token must be customized in the Clerk dashboard (Sessions → Edit) to include `org_id`, `org_role`, and `org_slug` claims — without this, `clerkAuth()` has no `org_id` to key tenant resolution on. This is a dashboard-side config step, not something fixable in code.
-- A webhook endpoint for `organization.created` must be registered in the Clerk dashboard pointing at `/api/webhooks/clerk` — this is what triggers tenant provisioning. `organization.deleted` is **not** currently handled (see `SCAFFOLD_NOTES.md`); an org deleted in Clerk today orphans its Neon project and catalog row.
+- A webhook endpoint for `organization.created`, `organization.updated` and `organization.deleted` must be registered in the Clerk dashboard pointing at `/api/webhooks/clerk`. Every handler can run twice for the same event, and an error answers 500 on purpose so that Clerk sends the event again.
+- An organization made in the Clerk dashboard may have no `created_by`. It is then held until you approve it (spec 0006).
 - Client-side: `useAuth()` (`isSignedIn`, `orgId`, `getToken`) and `useOrganization()` are the primitives in use — `getToken()` is threaded into `apiClient()` to attach a Bearer token to every RPC call. `@clerk/ui`'s `shadcn` theme preset is used so Clerk's own components (sign-in, sign-up, org switcher) match the app's design tokens automatically.
 
 ---
 
 ## Cloudflare Queues (`TENANT_PROVISION_QUEUE`)
 
-- **Per-message explicit acknowledgment is already correctly used**: `handleTenantProvisionQueue` calls `message.ack()` on success (including the "already provisioned, needs manual reconciliation" branch) and `message.retry()` on failure, for each message individually inside the batch loop — this is Cloudflare's current recommended pattern and avoids redelivering the *entire batch* when only one message fails (the older/simpler behavior, where any thrown error inside `queue()` fails the whole batch, only applies if you don't call per-message `ack()`/`retry()`).
+- **Per message ack and retry**: `handleTenantProvisionQueue` acks when there is nothing left to do and calls `message.retry({ delaySeconds })` with the wait stored in the catalog. The catalog decides whether an attempt is due, so an early or repeated message does nothing.
 - Cloudflare Queues guarantees **at-least-once** delivery, never exactly-once — a message can be redelivered even after successful processing (e.g. an ack that doesn't land before a crash). Every consumer must be idempotent by design, not as an afterthought.
-- This is exactly why `findProjectByName()` is called before creating a Neon project: Neon's project-creation endpoint is a `POST` and is explicitly not safe to blindly retry, so redelivery after a partial success (project created, catalog write not yet done) would otherwise spawn a duplicate orphaned Neon project. The current fix stops duplication but does **not** self-heal — a conflict is logged and the tenant stays unprovisioned until a human reconciles via `scripts/provision-tenant.ts` or the Neon console.
-- `wrangler.jsonc` configures `max_batch_size: 5`, `max_retries: 3`, and a `tenant-provisioning-dlq` dead-letter queue — after 3 retries a permanently-failing message lands in the DLQ rather than retrying forever.
-- **One `queue()` handler serves every queue** (`src/worker/index.ts`), so it switches on `batch.queue`: `tenant-provisioning`, `sms-send`, `sms-send-dlq`, `sms-sweep`. A new queue means a new `case` there, a producer binding and consumer block in `wrangler.jsonc`, a typed binding in `types.ts`, and `wrangler queues create <name>` before deploying.
+- This is exactly why `findProjectsByName()` runs before creating a Neon project: that `POST` is not safe to repeat blindly. An existing project is continued, not refused. Two projects with the same name stop the setup with `duplicate_projects`.
+- `tenant-provisioning` runs with `max_batch_size: 1`, because one setup uses about half of the outside requests the Workers free plan allows per run. `max_retries: 10` is only spare room. Its dead letter queue has a consumer that alerts the operator and never changes a status.
+- **One `queue()` handler serves every queue** (`src/worker/index.ts`), so it switches on `batch.queue`: `tenant-provisioning`, `tenant-provisioning-dlq`, `sms-send`, `sms-send-dlq`, `sms-sweep`. A new queue means a new `case` there, a producer binding and consumer block in `wrangler.jsonc`, a typed binding in `types.ts`, and `wrangler queues create <name>` before deploying.
 - `Queue.sendBatch` takes at most 100 messages per call; chunk anything bigger (see `cron/sms-delivery-sweep.ts`).
+
+## Cloudflare email (`OPERATOR_EMAIL`)
+
+- A `send_email` binding, used only by `src/worker/lib/operator-alerts.ts` for emails to the operator. The recipient (`OPERATOR_ALERT_TO`, a secret) must be a verified destination address in Cloudflare, and the sender must match `allowed_sender_addresses` in `wrangler.jsonc`.
+- A send that fails never fails the work it reports on. The 30 minute sweep sends it again.
+- It is not for customer email.
 
 ## NextSMS (SMS provider, spec 0004) — `src/worker/lib/nextsms.ts`
 
@@ -70,6 +77,8 @@
 - File-based routing via `@tanstack/router-plugin`'s Vite plugin — the route tree is auto-generated into `src/client/routeTree.gen.ts`. Never hand-edit that file; add/remove files under `src/client/routes/` instead and let the plugin regenerate it.
 - Pathless layout routes (prefixed with `_`, e.g. `_authed`, `_org`) are used for auth/org gating without adding a URL segment — `_authed` requires a signed-in Clerk session, `_org` (nested inside it) requires an active Clerk organization and renders the sidebar shell. Any new authenticated page goes under `_authed/_org/`.
 - `RouterAuthContext` (`isSignedIn`, `orgId`, `getToken`) is threaded into the router via the `context` prop on `<RouterProvider>` in `main.tsx`, only after Clerk's `useAuth().isLoaded` resolves — route `beforeLoad` guards can rely on this context being fully resolved, never `undefined`, by the time they run.
+- **Query keys carry the organization by themselves.** `router.tsx` sets `queryKeyHashFn` to `hashKeyForActiveOrg` (`lib/org-query-key.ts`), so `["contacts"]` is stored apart for each organization. Write keys without the org id, and do not set your own `queryKeyHashFn`.
+- `_org/route.tsx` checks `workspace-status` in `beforeLoad`, so no loader below it runs until the workspace is ready. Put tenant requests in loaders or components under `_org`, never above it.
 - TanStack Query's `staleTime` defaults to 30s globally (`router.tsx`) — don't override per-query without a specific reason.
 
 ---
