@@ -48,4 +48,12 @@ describe("the organization name in the sidebar (spec 0007, AC-16)", () => {
         await user.click(screen.getByRole("button", {name: /TAJ Homes/}))
         expect(await screen.findByText("Organization settings")).toBeInTheDocument()
     })
+
+    it.each(["{Enter}", " "])("opens the settings for an admin who presses %j", async (key) => {
+        const user = await open("org:admin")
+        await user.tab()
+        expect(screen.getByRole("button", {name: /TAJ Homes/})).toHaveFocus()
+        await user.keyboard(key)
+        expect(await screen.findByText("Organization settings")).toBeInTheDocument()
+    })
 })

@@ -3,7 +3,6 @@ import {OrganizationProfile, useAuth, useOrganization} from "@clerk/react"
 import {useQuery} from "@tanstack/react-query"
 import {Dialog, DialogContent} from "@/components/ui/dialog"
 import {SettingsIcon} from "lucide-react"
-import {DropdownMenu, DropdownMenuTrigger} from "@/components/ui/dropdown-menu"
 import {SidebarMenu, SidebarMenuButton, SidebarMenuItem} from "@/components/ui/sidebar"
 import {apiClient} from "@/lib/api.ts"
 import OrganizationSettings from "@/components/organization-settings.tsx"
@@ -73,19 +72,15 @@ export function TeamSwitcher() {
         <SidebarMenu>
             <SidebarMenuItem>
                 {isAdmin ? (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <SidebarMenuButton
-                                size="lg"
-                                onClick={() => {
-                                    setSettingsTab("branding")
-                                    setOpen(true)
-                                }}
-                            >
-                                {identity}
-                            </SidebarMenuButton>
-                        </DropdownMenuTrigger>
-                    </DropdownMenu>
+                    <SidebarMenuButton
+                        size="lg"
+                        onClick={() => {
+                            setSettingsTab("branding")
+                            setOpen(true)
+                        }}
+                    >
+                        {identity}
+                    </SidebarMenuButton>
                 ) : (
                     // Same layout, but only a name: settings are for admins.
                     <SidebarMenuButton
