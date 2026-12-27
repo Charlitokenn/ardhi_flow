@@ -1,5 +1,5 @@
 import * as React from 'react'
-import {createFileRoute, Link, Outlet, redirect, useMatches} from '@tanstack/react-router'
+import {createFileRoute, ErrorComponent, type ErrorComponentProps, Link, Outlet, redirect, useMatches, useRouter} from '@tanstack/react-router'
 import {AppSidebar} from "@/components/app-sidebar"
 import {
     Breadcrumb,
@@ -11,19 +11,32 @@ import {
 } from "@/components/ui/breadcrumb"
 import {Separator} from "@/components/ui/separator"
 import {SidebarInset, SidebarProvider, SidebarTrigger,} from "@/components/ui/sidebar"
-import {UserButton} from '@clerk/react'
+import {useAuth, UserButton} from '@clerk/react'
 import {ModeToggle} from '@/components/mode-toggle'
 import {NetworkStatusBanner} from "@/components/network-status-banner.tsx";
 import {QuickActionsMenu} from "@/components-reusable/reusable-quick-actions.tsx";
 import {apiClient} from "@/lib/api.ts"
 import {OnlineUsers} from "@/components/presence/online-users.tsx";
+import {WorkspaceStatusScreen} from "@/components/workspace-status-screen.tsx";
+import {useWorkspaceStatus, WorkspaceNotReadyError, workspaceStatusQuery} from "@/lib/workspace-status.ts";
+import Loader from "@/components/loader.tsx";
 
 export const Route = createFileRoute('/_authed/_org')({
-    beforeLoad: ({context}) => {
-        if (!context.auth.orgId) {
+    // Runs before this layout's loader and every page loader below it, and
+    // stops them all unless the workspace is ready (spec 0006, AC-7).
+    beforeLoad: async ({context}) => {
+        const {orgId, getToken} = context.auth
+        if (!orgId) {
             throw redirect({to: '/onboarding'})
         }
+        const status = await context.queryClient
+            .fetchQuery(workspaceStatusQuery(getToken, orgId))
+            // The screen reads the same query and shows that the check failed.
+            .catch(() => null)
+        if (status?.state !== 'ready') throw new WorkspaceNotReadyError()
     },
+    pendingComponent: () => <div className="h-svh"><Loader/></div>,
+    errorComponent: OrgError,
     // Prefetches the tenant's `company_settings` row once per entry into the
     // org area, into the same React Query cache (`context.queryClient` is
     // the same singleton `main.tsx` wraps in <QueryClientProvider>) that
@@ -49,7 +62,34 @@ export const Route = createFileRoute('/_authed/_org')({
     component: OrgLayout,
 })
 
+function OrgError({error, reset}: ErrorComponentProps) {
+    return error instanceof WorkspaceNotReadyError
+        ? <WaitForWorkspace reset={reset}/>
+        : <ErrorComponent error={error}/>
+}
+
+// Loads the page the visitor asked for once the workspace is ready.
+function WaitForWorkspace({reset}: {reset: () => void}) {
+    const router = useRouter()
+    const isReady = useWorkspaceStatus().data?.state === 'ready'
+    React.useEffect(() => {
+        if (!isReady) return
+        void router.invalidate().then(reset)
+    }, [isReady, router, reset])
+    return <WorkspaceStatusScreen/>
+}
+
 function OrgLayout() {
+    // After a switch of organization this renders before beforeLoad has run
+    // again, so it checks for itself.
+    const {orgId} = useAuth()
+    const {data: workspace} = useWorkspaceStatus()
+    // The key starts every page afresh for the new organization, so nothing on
+    // screen keeps the previous one's data.
+    return workspace?.state === 'ready' ? <OrgShell key={orgId}/> : <WorkspaceStatusScreen/>
+}
+
+function OrgShell() {
     const matches = useMatches()
 
     const breadcrumbs = matches

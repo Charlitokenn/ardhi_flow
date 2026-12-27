@@ -1,6 +1,8 @@
-import {type Connection, type ConnectionContext, Server, type WSMessage} from "partyserver";
+import {type Connection, type ConnectionContext, getServerByName, Server, type WSMessage} from "partyserver";
 import {createClerkClient} from "@clerk/backend";
 import type {Env} from "../types";
+import {getCatalogDb} from "../db/catalog";
+import {getTenantStatus} from "../lib/tenant-lifecycle";
 import {verifyClerkToken} from "../middleware/clerk-auth";
 
 /**
@@ -37,6 +39,27 @@ type PresenceUser = {
 // laptop sleep) that never sends a close frame.
 const STALE_TIMEOUT_MS = 50_000; // ~2.5x the client's heartbeat interval
 const SWEEP_INTERVAL_MS = 25_000;
+
+// An open socket outlives the check made when it connected, so the tenant's
+// status is read again this often while anyone is online (spec 0006, AC-16).
+const STATUS_CHECK_INTERVAL_MS = 5 * 60_000;
+const STATUS_CHECKED_AT_KEY = "statusCheckedAt";
+
+// Straight from the catalog, never from the connection cache.
+async function isTenantActive(env: Pick<Env, "CATALOG_DATABASE_URL">, orgId: string): Promise<boolean> {
+    return (await getTenantStatus(getCatalogDb(env.CATALOG_DATABASE_URL), orgId)) === "active";
+}
+
+// Closes every open socket of a tenant that was just locked. Best effort: if it
+// fails, the check above closes them within a few minutes.
+export async function closePresence(env: Env, orgId: string): Promise<void> {
+    try {
+        const room = await getServerByName(env.TENANT_PRESENCE, orgId);
+        await room.closeAll();
+    } catch (error) {
+        console.error(`Could not close presence for ${orgId}:`, error instanceof Error ? error.name : "error");
+    }
+}
 
 function readPresenceHeader(request: Request, name: string): string | undefined {
     const value = request.headers.get(name);
@@ -81,6 +104,28 @@ export class TenantPresence extends Server<Env> {
         void this.ctx.storage.setAlarm(Date.now() + SWEEP_INTERVAL_MS);
     }
 
+    // Called over RPC by closePresence().
+    closeAll() {
+        for (const conn of this.getConnections()) conn.close(1008, "Workspace is not available");
+    }
+
+    // True when the sockets were closed.
+    private async closeIfTenantStopped(): Promise<boolean> {
+        const checkedAt = (await this.ctx.storage.get<number>(STATUS_CHECKED_AT_KEY)) ?? 0;
+        if (Date.now() - checkedAt < STATUS_CHECK_INTERVAL_MS) return false;
+        try {
+            if (!(await isTenantActive(this.env, this.name))) {
+                this.closeAll();
+                return true;
+            }
+            await this.ctx.storage.put(STATUS_CHECKED_AT_KEY, Date.now());
+        } catch (error) {
+            // Catalog unreachable: keep people online and ask again next sweep.
+            console.error(`Presence status check failed in room ${this.name}:`, error instanceof Error ? error.name : "error");
+        }
+        return false;
+    }
+
     onClose() {
         this.broadcastRoster();
     }
@@ -120,6 +165,8 @@ export class TenantPresence extends Server<Env> {
     // only if connections remain — an empty room just goes back to sleep
     // (hibernation) instead of ticking forever for no one.
     async onAlarm() {
+        if (await this.closeIfTenantStopped()) return;
+
         const now = Date.now();
         let closedAny = false;
 
@@ -168,7 +215,7 @@ export class TenantPresence extends Server<Env> {
 export async function verifyPresenceConnection(
     request: Request,
     roomId: string,
-    env: Pick<Env, "CLERK_SECRET_KEY" | "CLERK_JWT_KEY">
+    env: Pick<Env, "CLERK_SECRET_KEY" | "CLERK_JWT_KEY" | "CATALOG_DATABASE_URL">
 ): Promise<Request | Response> {
     const token = new URL(request.url).searchParams.get("token") ?? "";
     if (!token) return new Response("Missing token", {status: 401});
@@ -180,6 +227,14 @@ export async function verifyPresenceConnection(
         if (!orgId || orgId !== roomId) {
             return new Response("Forbidden: org mismatch", {status: 403});
         }
+
+        let active: boolean;
+        try {
+            active = await isTenantActive(env, orgId);
+        } catch {
+            return new Response("Could not check the workspace", {status: 503});
+        }
+        if (!active) return new Response("Workspace is not available", {status: 403});
 
         request.headers.set("X-User-Id", claims.sub);
         request.headers.set("X-Presence-Name", encodeURIComponent("Unknown user"));

@@ -1,5 +1,6 @@
 import { createRouter } from '@tanstack/react-router'
 import { QueryClient } from '@tanstack/react-query'
+import { hashKeyForActiveOrg } from './lib/org-query-key'
 import { routeTree } from './routeTree.gen'
 
 // Bridges Clerk's `useAuth()` into route `beforeLoad` context. Populated at
@@ -14,7 +15,7 @@ export interface RouterAuthContext {
 
 export const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000 },
+    queries: { staleTime: 30_000, queryKeyHashFn: hashKeyForActiveOrg },
   },
 })
 

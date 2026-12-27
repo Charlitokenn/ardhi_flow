@@ -22,10 +22,16 @@ import commissionSettingsRoute from "./routes/commission-settings";
 import messageTemplatesRoute from "./routes/message-templates";
 import campaignsRoute from "./routes/campaigns";
 import smsSettingsRoute from "./routes/sms-settings";
-import {handleTenantProvisionQueue, type ProvisionTenantMessage,} from "./queue/provision-tenant";
+import workspaceStatusRoute from "./routes/workspace-status";
+import {
+    handleTenantProvisionDeadLetterQueue,
+    handleTenantProvisionQueue,
+    type ProvisionTenantMessage,
+} from "./queue/provision-tenant";
 import {handleSmsSendDeadLetterQueue, handleSmsSendQueue, type SmsSendMessage} from "./queue/send-sms";
 import {handleSmsSweepQueue, type SmsSweepMessage} from "./queue/sms-sweep";
 import {runSmsDeliverySweep} from "./cron/sms-delivery-sweep";
+import {runTenantLifecycleSweep} from "./cron/tenant-lifecycle-sweep";
 import {TenantPresence, verifyPresenceConnection} from "./durable-objects/tenant-presence";
 
 // Re-exported so wrangler can find the Durable Object class named in
@@ -80,7 +86,11 @@ const authed = new Hono<{ Bindings: Env; Variables: Variables }>()
     .route("/campaigns", campaignsRoute)
     .route("/sms-settings", smsSettingsRoute);
 
-const routes = app.route("/api", authed);
+// workspace-status comes first: it runs clerkAuth() itself but not
+// tenantResolver(), because the tenant may not exist yet (spec 0006).
+const routes = app
+    .route("/api/workspace-status", workspaceStatusRoute)
+    .route("/api", authed);
 
 // Exported for the frontend's Hono RPC client: `hc<AppType>(baseUrl)` gives
 // fully typed requests/responses with zero codegen. See src/client's API
@@ -100,12 +110,16 @@ export default {
                 return handleSmsSendDeadLetterQueue(batch as MessageBatch<SmsSendMessage>, env, ctx);
             case "sms-sweep":
                 return handleSmsSweepQueue(batch as MessageBatch<SmsSweepMessage>, env, ctx);
+            // Its own case on purpose: falling through would start a setup.
+            case "tenant-provisioning-dlq":
+                return handleTenantProvisionDeadLetterQueue(batch as MessageBatch<ProvisionTenantMessage>, env);
             default:
                 return handleTenantProvisionQueue(batch as MessageBatch<ProvisionTenantMessage>, env);
         }
     },
-    // The only cron is the 30 minute SMS delivery sweep (wrangler.jsonc triggers).
+    // One 30 minute cron (wrangler.jsonc triggers), two sweeps that cannot break each other.
     scheduled: async (_controller: ScheduledController, env: Env, ctx: ExecutionContext) => {
         ctx.waitUntil(runSmsDeliverySweep(env));
+        ctx.waitUntil(runTenantLifecycleSweep(env));
     },
 } satisfies ExportedHandler<Env, QueueMessage>;

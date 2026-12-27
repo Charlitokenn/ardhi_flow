@@ -8,6 +8,7 @@ import {QueryClientProvider} from '@tanstack/react-query'
 import {queryClient, router} from './router'
 import {TooltipProvider} from "@/components/ui/tooltip.tsx";
 import {Toaster} from "sonner";
+import {setActiveOrgId} from "@/lib/org-query-key.ts";
 import Loader from "@/components/loader.tsx";
 
 const CLERK_PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
@@ -19,6 +20,8 @@ if (!CLERK_PUBLISHABLE_KEY) {
 function InnerApp() {
     const auth = useAuth()
     const wasSignedIn = useRef(false)
+    const lastOrgId = useRef(auth.orgId)
+    setActiveOrgId(auth.orgId)
 
     // beforeLoad guards (see routes/_authed/route.tsx) only rerun on
     // navigation, not just because the `context` prop below changed. Without
@@ -33,6 +36,16 @@ function InnerApp() {
         }
         wasSignedIn.current = auth.isSignedIn
     }, [auth.isLoaded, auth.isSignedIn])
+
+    // Same reason: after switching organization, the guards must check the new
+    // one's workspace (see routes/_authed/_org/route.tsx).
+    useEffect(() => {
+        if (!auth.isLoaded) return
+        if (lastOrgId.current !== undefined && lastOrgId.current !== auth.orgId) {
+            router.invalidate()
+        }
+        lastOrgId.current = auth.orgId
+    }, [auth.isLoaded, auth.orgId])
 
     // Wait for Clerk before mounting the router at all, so every route's
     // beforeLoad sees a resolved isSignedIn/orgId rather than a mid-load

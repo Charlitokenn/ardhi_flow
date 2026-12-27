@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uuid, pgEnum, integer, uniqueIndex } from 'drizzle-orm/pg-core'
+import { check, index, pgTable, text, timestamp, uuid, pgEnum, integer, uniqueIndex } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
 // Lives in a single dedicated Neon project — the "control plane" — separate
@@ -8,11 +8,15 @@ import { sql } from 'drizzle-orm'
 // sole source of truth (project names are predictable: `tenant-{orgId}`).
 
 export const provisioningStatus = pgEnum('provisioning_status', [
-  'pending', // queued, not yet picked up by the consumer
-  'provisioning', // Neon project creation / migration in progress
+  'pending', // admitted, waiting for its next setup attempt (next_attempt_at)
+  'provisioning', // a worker holds the lease and is running a setup attempt
   'active', // ready to serve traffic
-  'failed', // provisioning errored — see provisioning_events for detail
-  'suspended', // deliberately deactivated (e.g. non-payment)
+  'failed', // six setup attempts failed, see last_error and provisioning_events
+  'suspended', // deliberately deactivated (e.g. non-payment), or paused by a restore
+  'held', // over a limit, waiting for the operator to approve or refuse
+  'refused', // the operator said no
+  'pending_deletion', // deleted in Clerk or locked by the operator, kept until delete_after
+  'deleted', // marker row: the database is gone, or never existed. Never reused
 ])
 
 export const orgs = pgTable('orgs', {
@@ -22,47 +26,84 @@ export const orgs = pgTable('orgs', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
-export const tenantProjects = pgTable('tenant_projects', {
-  id: uuid('id').primaryKey().defaultRandom(),
+export const tenantProjects = pgTable(
+  'tenant_projects',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
 
-  // Clerk org_id — this is what the JWT claim gives us on every request, so
-  // it's the lookup key, not orgs.id.
-  orgId: text('org_id').notNull().unique(),
+    // Clerk org_id — this is what the JWT claim gives us on every request, so
+    // it's the lookup key, not orgs.id.
+    orgId: text('org_id').notNull().unique(),
 
-  neonProjectId: text('neon_project_id').notNull().unique(),
-  neonProjectName: text('neon_project_name').notNull(), // `tenant-{orgId}`, kept human-searchable
-  region: text('region').notNull().default('aws-eu-central-1'),
+    // Empty until the setup has created the Neon project.
+    neonProjectId: text('neon_project_id').unique(),
+    neonProjectName: text('neon_project_name').notNull(), // `tenant-{orgId}`, kept human-searchable
+    region: text('region').notNull().default('aws-eu-central-1'),
 
-  // AES-GCM encrypted, never plaintext. Stored as `<keyId>:<base64 of IV + ciphertext>`
-  // (for example `k2:...`), where keyId names an entry in the TENANT_CONN_KEYRING
-  // secret and the org id + key id are bound in as additional authenticated data.
-  // A value with no prefix is the pre-rotation format and is read as key `k1`.
-  // See src/worker/lib/crypto.ts and docs/specs/0003-encryption-key-rotation.
-  encryptedConnectionString: text('encrypted_connection_string').notNull(),
+    // AES-GCM encrypted, never plaintext. Stored as `<keyId>:<base64 of IV + ciphertext>`
+    // (for example `k2:...`), where keyId names an entry in the TENANT_CONN_KEYRING
+    // secret and the org id + key id are bound in as additional authenticated data.
+    // A value with no prefix is the pre-rotation format and is read as key `k1`.
+    // See src/worker/lib/crypto.ts and docs/specs/0003-encryption-key-rotation.
+    // Empty until the setup finishes, and again after a purge.
+    encryptedConnectionString: text('encrypted_connection_string'),
 
-  // Bumped by the migration fan-out job; lets you tell which tenants are
-  // still on an older schema version mid-rollout.
-  schemaVersion: integer('schema_version').notNull().default(0),
+    // Bumped by the migration fan-out job; lets you tell which tenants are
+    // still on an older schema version mid-rollout.
+    schemaVersion: integer('schema_version').notNull().default(0),
 
-  status: provisioningStatus('status').notNull().default('pending'),
+    status: provisioningStatus('status').notNull().default('pending'),
 
-  // R2 key prefix for this tenant's files, e.g. `tenants/{orgId}/`.
-  r2Prefix: text('r2_prefix').notNull(),
+    // R2 key prefix for this tenant's files, e.g. `tenants/{orgId}/`.
+    r2Prefix: text('r2_prefix').notNull(),
 
-  // Random path segment of this tenant's NextSMS delivery webhook
-  // (/api/webhooks/nextsms/<key>), set on the first SMS settings save. Only
-  // read and written through src/worker/lib/sms-webhook-keys.ts.
-  // See docs/specs/0004-sms-send-flow.
-  smsWebhookKey: text('sms_webhook_key').unique(),
+    // Random path segment of this tenant's NextSMS delivery webhook
+    // (/api/webhooks/nextsms/<key>), set on the first SMS settings save. Only
+    // read and written through src/worker/lib/sms-webhook-keys.ts.
+    // See docs/specs/0004-sms-send-flow.
+    smsWebhookKey: text('sms_webhook_key').unique(),
 
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+    // ── lifecycle (docs/specs/0006-tenant-provisioning-lifecycle) ──
+    // Only src/worker/lib/tenant-lifecycle.ts writes these and `status`.
+
+    // Clerk user id of the person who created the organization.
+    createdByUserId: text('created_by_user_id'),
+    // Setup attempts in the current round. Reset by Try again and by the operator.
+    attempts: integer('attempts').notNull().default(0),
+    // A short claim on the row, so one worker (or the operator command) at a time
+    // sets up, restores or purges an organization.
+    leaseToken: text('lease_token'),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+    // A fixed code such as `neon_create_project_401`, never a raw reply.
+    lastError: text('last_error'),
+    // `person_limit`, `daily_limit` or `creator_unknown`. Kept after approval, so
+    // an approved organization never counts toward the daily limit.
+    heldReason: text('held_reason'),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+    // Moves only when `status` changes.
+    statusChangedAt: timestamp('status_changed_at', { withTimezone: true }).notNull().defaultNow(),
+    // Set while a restore has paused this tenant.
+    restorePausedAt: timestamp('restore_paused_at', { withTimezone: true }),
+    deleteAfter: timestamp('delete_after', { withTimezone: true }),
+
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('tenant_projects_created_by_user_id_idx').on(table.createdByUserId),
+    check(
+      'tenant_projects_active_has_database',
+      sql`${table.status} <> 'active' or (${table.neonProjectId} is not null and ${table.encryptedConnectionString} is not null)`,
+    ),
+  ],
+)
 
 export const provisioningEvents = pgTable('provisioning_events', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: text('org_id').notNull(),
-  event: text('event').notNull(), // e.g. 'queued' | 'provisioning_started' | 'provisioning_completed' | 'provisioning_failed'
+  // History, plus three events the app reads back for counts and reminders:
+  // 'manual_retry', 'alert_sent' (detail = kind) and 'deletion_reminder_sent'.
+  event: text('event').notNull(),
   detail: text('detail'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })

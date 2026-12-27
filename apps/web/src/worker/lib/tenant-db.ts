@@ -20,6 +20,8 @@ export type WaitUntil = { waitUntil(promise: Promise<unknown>): void }
 // handled by the retry in createResilientNeon, see below.
 const CACHE_TTL_SECONDS = 300
 
+export const tenantCacheKey = (orgId: string) => `conn:${orgId}`
+
 export type TenantDbResult =
   | { ok: true; db: TenantDb; keyring: Keyring }
   | { ok: false; reason: 'no_tenant' }
@@ -47,6 +49,10 @@ async function loadFromCatalog(env: Env, keyring: Keyring, orgId: string): Promi
   if (!tenant) return { kind: 'no_tenant' }
   if (tenant.status !== 'active') return { kind: 'inactive', status: tenant.status }
 
+  // The catalog refuses an active row with no stored connection, so this only
+  // satisfies the type.
+  if (!tenant.encryptedConnectionString) return { kind: 'inactive', status: tenant.status }
+
   // The org id is bound into the stored value, so a value copied into another
   // tenant's row fails to decrypt here.
   const { plaintext } = await decryptConnectionString(tenant.encryptedConnectionString, keyring, orgId)
@@ -65,7 +71,7 @@ export async function getTenantDbForOrg(env: Env, orgId: string, ctx?: WaitUntil
   // Parsed on every call but only read and validated once per isolate
   // (parseKeyring memoizes), which is also when the key age warning is logged.
   const keyring = parseKeyring(env.TENANT_CONN_KEYRING)
-  const cacheKey = `conn:${orgId}`
+  const cacheKey = tenantCacheKey(orgId)
 
   const cachePut = (value: string) => {
     ctx?.waitUntil(env.TENANT_CACHE.put(cacheKey, value, { expirationTtl: CACHE_TTL_SECONDS }))

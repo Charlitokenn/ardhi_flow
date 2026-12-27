@@ -62,6 +62,14 @@ export async function getAppliedMigrationTags(connectionUri: string): Promise<Se
   return new Set(rows.rows.map((r) => r.tag))
 }
 
+export interface ApplyMigrationsOptions {
+  // Give up on a migration after this long. Used by the tenant setup, which
+  // must end before its lease does.
+  timeoutMs?: number
+  // Called before each step. Throw to stop between migrations.
+  beforeEach?: () => void
+}
+
 /**
  * Applies every migration file not yet recorded as applied, in order, to
  * the given tenant database, recording each one as applied as it succeeds.
@@ -71,8 +79,17 @@ export async function getAppliedMigrationTags(connectionUri: string): Promise<Se
 export async function applyPendingMigrations(
   connectionUri: string,
   migrations: TenantMigrationFile[],
+  options: ApplyMigrationsOptions = {},
 ): Promise<string[]> {
-  const db = drizzle(neon(connectionUri))
+  // A fresh client per step, because the time limit is set on the client.
+  const connect = () =>
+    drizzle(
+      options.timeoutMs
+        ? neon(connectionUri, { fetchOptions: { signal: AbortSignal.timeout(options.timeoutMs) } })
+        : neon(connectionUri),
+    )
+  options.beforeEach?.()
+  const db = connect()
   await ensureMigrationsTable(db)
 
   const appliedRows = await db.execute<{ tag: string }>(sql.raw(`select "tag" from "${MIGRATIONS_TABLE}"`))
@@ -81,6 +98,8 @@ export async function applyPendingMigrations(
   const newlyApplied: string[] = []
   for (const migration of migrations) {
     if (applied.has(migration.tag)) continue
+    options.beforeEach?.()
+    const db = connect()
 
     // All of a migration's statements plus the tag-insert are sent as one
     // atomic batch (neon-http's transaction() endpoint): if any statement

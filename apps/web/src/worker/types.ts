@@ -19,6 +19,9 @@ export interface Env {
   // Async provisioning queue — the Clerk webhook producer side.
   TENANT_PROVISION_QUEUE: Queue<ProvisionTenantMessage>
 
+  // Alert emails to the operator (lib/operator-alerts.ts, the only sender).
+  OPERATOR_EMAIL: SendEmail
+
   // SMS campaign chunks waiting to be handed to NextSMS (queue/send-sms.ts).
   SMS_SEND_QUEUE: Queue<SmsSendMessage>
   // One delivery sweep per tenant, enqueued by the 30 minute cron (queue/sms-sweep.ts).
@@ -35,6 +38,8 @@ export interface Env {
 
   // Non-secret vars (wrangler.jsonc `vars`).
   DEFAULT_TENANT_REGION: string
+  // Sender of operator alerts. Must be on a domain with email sending turned on.
+  OPERATOR_ALERT_FROM: string
   // NextSMS API base URL (https://messaging-service.co.tz). A var, not a
   // constant, so local development can point at a mock.
   NEXTSMS_BASE_URL: string
@@ -45,6 +50,8 @@ export interface Env {
   CLERK_JWT_KEY: string
   CLERK_WEBHOOK_SECRET: string
   NEON_API_KEY: string
+  // Where operator alerts go. Must be a verified destination in Cloudflare.
+  OPERATOR_ALERT_TO: string
   // JSON keyring: { current, keys: { <keyId>: { key, createdAt } } }. See
   // src/worker/lib/crypto.ts. Replaces the single key secret used before rotation.
   TENANT_CONN_KEYRING: string

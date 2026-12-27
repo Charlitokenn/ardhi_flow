@@ -41,7 +41,12 @@ async function main() {
         console.error(`✗ Tenant not found for orgId: "${orgId}"`)
         console.error('  Double-check the --org-id value for typos (e.g. stray trailing characters from')
         console.error('  an unmatched quote in your shell command) and that the tenant was provisioned')
-        console.error('  via `npm run provision:tenant`.')
+        console.error('  via `npm run tenant:admin -- start --org-id <id>`.')
+        process.exit(1)
+    }
+
+    if (tenant.encryptedConnectionString === null) {
+        console.error(`✗ ${orgId} has no database to seed (status: ${tenant.status}).`)
         process.exit(1)
     }
 

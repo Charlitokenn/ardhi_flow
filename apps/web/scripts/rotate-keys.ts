@@ -98,7 +98,14 @@ const CONNECT_ATTEMPTS = 8
 const CONNECT_DELAY_MS = 1500
 
 type CatalogDb = ReturnType<typeof createCatalogDb>
-type TenantRow = typeof tenantProjects.$inferSelect
+// Only rows that hold a stored connection. A tenant still being set up, held,
+// refused or purged has none, so there is nothing to rotate (spec 0006, AC-23).
+type CatalogRow = typeof tenantProjects.$inferSelect
+type TenantRow = CatalogRow & { encryptedConnectionString: string; neonProjectId: string }
+
+function hasConnection(row: CatalogRow): row is TenantRow {
+  return row.encryptedConnectionString !== null && row.neonProjectId !== null
+}
 
 function createCatalogDb(url: string) {
   return drizzle(neon(url))
@@ -197,7 +204,7 @@ async function loadRows(db: CatalogDb): Promise<TenantRow[]> {
   if (opts.orgId && rows.length === 0) {
     throw new UsageError(`No tenant found for org id "${opts.orgId}".`)
   }
-  return rows.sort((a, b) => a.orgId.localeCompare(b.orgId))
+  return rows.filter(hasConnection).sort((a, b) => a.orgId.localeCompare(b.orgId))
 }
 
 async function findRunningRun(db: CatalogDb): Promise<string | null> {
@@ -358,7 +365,7 @@ async function rotateScheduled(db: CatalogDb, keyring: Keyring, row: TenantRow):
       .from(tenantProjects)
       .where(eq(tenantProjects.orgId, row.orgId))
       .limit(1)
-    if (latest && readKeyPrefix(latest.value)?.keyId === keyring.current) {
+    if (latest?.value && readKeyPrefix(latest.value)?.keyId === keyring.current) {
       return { status: 'done', detail: `changed during the run, already on ${keyring.current}` }
     }
     return { status: 'failed', reason: 'cas_conflict', stop: false }

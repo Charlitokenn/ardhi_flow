@@ -74,10 +74,17 @@ async function main() {
 
   let migratedCount = 0
   let failedCount = 0
+  let skippedCount = 0
   let hintPrinted = false
 
   for (const tenant of tenants) {
     const label = `${tenant.orgId} (${tenant.neonProjectName})`
+    if (tenant.encryptedConnectionString === null) {
+      // Not set up yet, held, refused or purged: there is no database to migrate.
+      skippedCount++
+      console.log(`  - ${label}: skipped, no stored connection (status: ${tenant.status})`)
+      continue
+    }
     try {
       const { plaintext: connectionUri } = await decryptConnectionString(
         tenant.encryptedConnectionString,
@@ -123,8 +130,8 @@ async function main() {
 
   console.log(
     `\n${dryRun ? 'Dry run complete.' : 'Done.'} ${migratedCount} tenant(s) migrated, ${failedCount} failed, ${
-      tenants.length - migratedCount - failedCount
-    } already up to date.`,
+      tenants.length - migratedCount - failedCount - skippedCount
+    } already up to date, ${skippedCount} skipped.`,
   )
 
   if (failedCount > 0) {
