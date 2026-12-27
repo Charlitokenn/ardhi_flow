@@ -39,7 +39,7 @@ Last updated: 2026-12-27 (API access hardening, spec 0007)
 
 | Status | # | Feature | Notes |
 |--------|---|---------|-------|
-| [~] | 12 | Provisioning lifecycle completeness | Built from spec 0006 on 2026-12-27. Not deployed yet: the catalog migration, email setup, Clerk events and the practice run are open (`docs/runbooks/tenant-lifecycle.md`). |
+| [~] | 12 | Provisioning lifecycle completeness | Built from spec 0006 on 2026-12-27. The catalog migration `0003_tenant_lifecycle` was applied to the live catalog on 2026-12-27. Not deployed yet: `tenant:admin sync`, email setup, Clerk events and the practice run are open (`docs/runbooks/tenant-lifecycle.md`). |
 | [~] | 13 | Migration fan-out for live tenants | **Confirmed built**: `scripts/migrate-tenants.ts` / `migrate-tenants-pg.ts` implement the fan-out job, with per-org dry-run, apply, and schema-version tracking. `SCAFFOLD_NOTES.md` and `project-overview.md` no longer claim it's unbuilt/out of scope. Remaining gap: never run against live infrastructure (see Known Blockers). |
 | [ ] | 14 | R2 wiring for tenant files | `TENANT_FILES` binding declared in `wrangler.jsonc`, not yet attached to any request context. |
 | [ ] | 15 | Real health checks + observability | `/api/health` returns 200 unconditionally; no error tracking on the server. Requests write one log line and errors carry a `requestId` (spec 0007) (PostHog error tracking is separately configured client-side — see `library-docs.md`, but that's not the same as server-side observability). |
