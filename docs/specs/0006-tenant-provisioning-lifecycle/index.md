@@ -160,6 +160,8 @@ Limits that must hold:
 
 The Clerk webhook handles three events: `organization.created`, `organization.updated` (name only) and `organization.deleted`.
 
+The status routes are registered in `src/worker/index.ts` before the `authed` app, so `tenantResolver()` never runs for them, and are chained into `routes` so that `AppType` includes them and the typed client can call them.
+
 **Operator command**: `pnpm -F @ardhiflow/web tenant:admin <action>`
 
 | Action | Does |
@@ -200,7 +202,7 @@ The existing 30 minute cron also runs `tenant-lifecycle-sweep`, separately from 
 - sends any missing early alert, for an unfinished row whose `last_error` is a 401 or 403 (no `auth_rejected` alert in the last 24 hours)
 - emails one list of due deletions when a due row has no reminder yet, or its last one is over 7 days old
 
-A consumer for `tenant-provisioning-dlq` (messages the queue gave up on) alerts you if the tenant is not `active`, and acks. It never changes a status. The sweep does the repair.
+A consumer for `tenant-provisioning-dlq` (messages the queue gave up on) alerts you if the tenant is not `active`, and acks. It never changes a status. The sweep does the repair. Give this queue its own case in the `queue` handler in `src/worker/index.ts`: the `default` case there runs the provisioning code, so without one a dead message would start a setup.
 
 Alerts go through one function in `operator-alerts.ts`, using Cloudflare's email binding. They carry the organization name and id, the status and the error code. Never a connection string or a raw reply from Neon.
 
@@ -216,7 +218,7 @@ Alerts go through one function in `operator-alerts.ts`, using Cloudflare's email
 - `failed`, `held`, `refused`, `unavailable`: a message and the contact. Failed adds Try again for admins.
 - Request failed: "We could not check your workspace", with a button to check again.
 
-All screens keep a way to switch organization and sign out, so nobody gets trapped. They use a plain switcher, because the sidebar's `team-switcher.tsx` loads company settings from the tenant database. Status changes are announced to screen readers. Once `ready`, the answer is kept for that organization for the session, and the server answers from the connection cache without a catalog read.
+All screens keep a way to switch organization and sign out, so nobody gets trapped. The app has no switcher today: `team-switcher.tsx` only opens organization settings (and loads company settings from the tenant database), and `/onboarding` sends anyone with an active organization back to the dashboard. So this is new: use Clerk's `OrganizationSwitcher` on these screens, with personal accounts hidden, returning to `/dashboard` after a switch. Status changes are announced to screen readers. Once `ready`, the answer is kept for that organization for the session, and the server answers from the connection cache without a catalog read.
 
 ### Value sourcing
 
@@ -274,6 +276,7 @@ All screens keep a way to switch organization and sign out, so nobody gets trapp
 - A duplicate message during a 15 minute wait: no early attempt. An attempt killed six times: `failed` and one email. Verifies **AC-4**, **AC-14**
 - A leftover dead letter message for an `active` tenant: nothing changes. Verifies **AC-3**
 - Switch from a ready organization to one being set up: setup screen, no tenant request. Verifies **AC-7**
+- A person whose second organization is held can switch back to the first. Verifies **AC-10**
 - Member presses retry: 403. Fourth press in a day: 429. Verifies **AC-9**
 - Delete arrives during setup, and before create: locked, or nothing created. Verifies **AC-16**, **AC-17**
 - Lock a tenant with someone connected to presence: the socket closes. Verifies **AC-16**
@@ -299,17 +302,17 @@ Tracer Bullet: slice 1 is a thin working thread through catalog, queue, API and 
 **Slice 1: a saved status, end to end**
 1. Catalog migration for the full model above, with the CHECK constraint and creator index. Make the rotation, fan out and seed scripts skip rows without a connection. Satisfies **AC-23**
 2. `tenant-lifecycle.ts` with admission (limits come in slice 3), claim and finish. Rewrite the consumer around the lease. Batch size 1. Satisfies **AC-1**, **AC-3**
-3. `GET /api/workspace-status` and the setup screen. Satisfies **AC-1**, **AC-7**
+3. `GET /api/workspace-status`, the setup screen and the organization switcher on it. Satisfies **AC-1**, **AC-7**
 
 **Slice 2: recovery and alerts**
 4. Resume an existing project, error codes in place of raw Neon replies, timeouts. Satisfies **AC-2**
-5. Spaced retries, `failed`, the dead letter consumer, the sweep. Satisfies **AC-4**, **AC-5**
+5. Spaced retries, `failed`, the dead letter consumer with its own queue case, the sweep. Satisfies **AC-4**, **AC-5**
 6. `operator-alerts.ts` with early, failed and repeat sending. Satisfies **AC-14**, **AC-15**
 7. `retry` and `start` endpoints, failed and missing screens, organization id in the query keys. Satisfies **AC-6**, **AC-8**, **AC-9**
 
 **Slice 3: limits**
 8. Person and daily limits under the lock, held and refused screens, held alert. Satisfies **AC-10**, **AC-11**, **AC-12**, **AC-14**
-9. `tenant:admin` with `list`, `start`, `approve`, `refuse`, `retry`, `sync`. Remove `provision:tenant`. Satisfies **AC-13**
+9. `tenant:admin` with `list`, `start`, `approve`, `refuse`, `retry`, `sync`. Remove `provision:tenant`, and update every mention of it: `README.md`, `apps/web/AGENTS.md`, `SCAFFOLD_NOTES.md`, and `architecture.md`, `code-standards.md` and `library-docs.md` in `context/`. Satisfies **AC-13**
 
 **Slice 4: deletion**
 10. Handle `organization.deleted` and `organization.updated`, clear the cache, `lock` and `unlock`, status checks in `TenantPresence`. Satisfies **AC-16**, **AC-17**, **AC-21**, **AC-22**
