@@ -69,7 +69,7 @@ code in `src/worker/middleware/clerk-auth.ts`, `src/worker/middleware/tenant-res
     - [x] Login check, session problem screen, presence and request log (AC-1 to AC-4, AC-10 to AC-12)
     - [x] Admin and author rules, locked down fields, disabled actions (AC-14 to AC-17, AC-19)
     - [x] Rate limit, one front door, log settings, docs (AC-5, AC-6, AC-11, AC-13, AC-18)
-- [ ] Verify it: `/check verify auth and tenant scoped API middleware`
+- [x] Verify it: `/check verify auth and tenant scoped API middleware`
 - [ ] Test it: `/test auth and tenant scoped API middleware`
 
 ### 3. App shell and routing · existing
@@ -360,7 +360,7 @@ feature 2, so there is no separate build here.
 spec: [0007](../specs/0007-api-access-hardening/index.md)
 
 - [x] Design the cache protection (spec): [0007](../specs/0007-api-access-hardening/index.md)
-- [ ] Built and verified with feature 2 (AC-5, AC-6)
+- [x] Built and verified with feature 2 (AC-5, AC-6)
 
 ### 20. Rotation for other Worker secrets · needs a decision · from spec 0003
 

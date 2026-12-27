@@ -4,36 +4,36 @@ _Steps derived from spec 0007 acceptance criteria and its Value sourcing table. 
 Before you start: put `CLERK_ALLOWED_ORIGINS=http://localhost:5173` in `apps/web/.dev.vars`. You need one admin and one plain member in the same throwaway organization. Do the lock and outage steps on a local Worker with a Neon branch of the catalog, never on the live one.
 
 ## UI / manual
-- [ ] Sign in as an admin and open contacts, projects, contracts and payments → everything loads as before → AC-1, value: user, organization, role
-- [ ] In the browser console, make every API call answer 401 (a local override or a wrong `CLERK_ALLOWED_ORIGINS`) and reload → "We could not confirm your sign in" shows with Try again and Sign out, and the address never jumps between sign in and the app → AC-4, value: allowed web addresses
-- [ ] On that screen press Sign out → you land on the sign in page → AC-4
+- [x] Sign in as an admin and open contacts, projects, contracts and payments → everything loads as before → AC-1, value: user, organization, role
+- [x] In the browser console, make every API call answer 401 (a local override or a wrong `CLERK_ALLOWED_ORIGINS`) and reload → "We could not confirm your sign in" shows with Try again and Sign out, and the address never jumps between sign in and the app → AC-4, value: allowed web addresses
+- [x] On that screen press Sign out → you land on the sign in page → AC-4
 - [ ] With the app open, lock the organization with `tenant:admin lock` → within 60 seconds the workspace screen replaces the page, without a reload → AC-5, AC-8, value: status and connection, workspace screen state
-- [ ] Unlock it and press the button on the screen → the app opens again → AC-8
+- [x] Unlock it and press the button on the screen → the app opens again → AC-8
 - [ ] Reset the tenant's database password with `npm run rotate:keys -- --emergency --org-id <org>`, then use the app → no error shows → AC-9
-- [ ] Point `CATALOG_DATABASE_URL` at a closed port and open the app → "We could not open your workspace. Try again shortly" with Try again, and one message, not a stack of them → AC-7, AC-10
-- [ ] As a member, open the row menu on contacts, projects, transactions and contracts → Delete (and Edit on contracts) is faded with "Only an admin can do this" under it → AC-16, value: is this person an admin
+- [x] Point `CATALOG_DATABASE_URL` at a closed port and open the app → "We could not open your workspace. Try again shortly" with Try again, and one message, not a stack of them → AC-7, AC-10
+- [x] As a member, open the row menu on contacts, projects, transactions and contracts → Delete (and Edit on contracts) is faded with "Only an admin can do this" under it → AC-16, value: is this person an admin
 - [ ] As a member, reach those items, the plot delete button and the bulk Delete with the keyboard and a screen reader → each takes focus and the reason is read out → AC-16
-- [ ] As a member, go to the last step of a campaign → Send Campaign is faded with the reason, and pressing it does nothing → AC-14, AC-16
-- [ ] As a member, open a comment you wrote → edit and delete work; open one written by someone else → both are blocked with the reason → AC-15, value: comment author
+- [x] As a member, go to the last step of a campaign → Send Campaign is faded with the reason, and pressing it does nothing → AC-14, AC-16
+- [x] As a member, open a comment you wrote → edit and delete work; open one written by someone else → both are blocked with the reason → AC-15, value: comment author
 - [ ] As an admin, delete a contact, edit a contract and change someone else's comment → all work → AC-14, AC-15
-- [ ] As a member, record a payment and an expense → `created_by` in the database is your own user id → AC-17, value: `createdBy`
+- [x] As a member, record a payment and an expense → `created_by` in the database is your own user id → AC-17, value: `createdBy`
 - [ ] Two people open the app → both show in the online list → AC-2, AC-12
 
 ## Commands
-- [ ] `pnpm -F @ardhiflow/web test` → all pass, the 44 database tests are skipped → AC-1 to AC-4, AC-7, AC-8, AC-10 to AC-17, AC-19
-- [ ] `pnpm -F @ardhiflow/web build` → passes → all
-- [ ] Call `/api/contacts` with a token whose `azp` is another site → 401 `invalid_token`; with no `azp` → accepted → AC-2
-- [ ] Put a broken `CLERK_JWT_KEY` in `.dev.vars` → 500 `server_config`, not 401 → AC-3
-- [ ] As a member, send `DELETE /api/payments/<id>` → 403 `admin_only`, and the payment is still there → AC-14
-- [ ] As a member, send `PATCH /api/contacts/<id>` with `{"isDeleted": true}` → the contact is still in the list → AC-17
-- [ ] Send 650 requests in a minute with one token → about 600 pass, then 429 `rate_limited` with `Retry-After: 60` → AC-13, value: wait time
-- [ ] `curl -i <app>/api/party/tenant-presence/<org>` → 404, no presence room starts → AC-12
-- [ ] Stop the tenant database, then load a list and save a record → 503 `database_unavailable` both times, the wording fits a read and a write, and the write was sent once → AC-10, value: read or write
-- [ ] List the keys in the `TENANT_CACHE` KV namespace a few minutes after the deploy → no connection strings → AC-6
+- [x] `pnpm -F @ardhiflow/web test` → all pass, the 44 database tests are skipped → AC-1 to AC-4, AC-7, AC-8, AC-10 to AC-17, AC-19
+- [x] `pnpm -F @ardhiflow/web build` → passes → all
+- [x] Call `/api/contacts` with a token whose `azp` is another site → 401 `invalid_token`; with no `azp` → accepted → AC-2
+- [x] Put a broken `CLERK_JWT_KEY` in `.dev.vars` → 500 `server_config`, not 401 → AC-3
+- [x] As a member, send `DELETE /api/payments/<id>` → 403 `admin_only`, and the payment is still there → AC-14
+- [x] As a member, send `PATCH /api/contacts/<id>` with `{"isDeleted": true}` → the contact is still in the list → AC-17
+- [x] Send 650 requests in a minute with one token → about 600 pass, then 429 `rate_limited` with `Retry-After: 60` → AC-13, value: wait time
+- [x] `curl -i <app>/api/party/tenant-presence/<org>` → 404, no presence room starts → AC-12
+- [x] Stop the tenant database, then load a list and save a record → 503 `database_unavailable` both times, the wording fits a read and a write, and the write was sent once → AC-10, value: read or write
+- [x] List the keys in the `TENANT_CACHE` KV namespace a few minutes after the deploy → no connection strings → AC-6
 
 ## Live, after deploy 1
-- [ ] Take the `requestId` from an error answer and search the Cloudflare logs → you find that request → AC-10, value: `requestId`
-- [ ] Read a few minutes of logs → no names, phone numbers, tokens, query strings or connection strings → AC-11
+- [x] Take the `requestId` from an error answer and search the Cloudflare logs → you find that request → AC-10, value: `requestId`
+- [x] Read a few minutes of logs → no names, phone numbers, tokens, query strings or connection strings → AC-11
 - [ ] Find a NextSMS delivery report in Cloudflare's own request logs → the key in its address is hidden. If it is not, set `invocation_logs` to `false` in `wrangler.jsonc` → AC-11
 
 ## Live, after deploy 2
