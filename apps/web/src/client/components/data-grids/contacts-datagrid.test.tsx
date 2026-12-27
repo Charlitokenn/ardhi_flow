@@ -18,7 +18,6 @@ vi.mock("sonner", () => ({toast: Object.assign(vi.fn(), {error: vi.fn(), success
 Element.prototype.getAnimations ??= () => []
 Element.prototype.scrollIntoView ??= () => undefined
 
-const REASON = "Only an admin can do this"
 let requests: string[]
 
 beforeEach(() => {
@@ -44,46 +43,18 @@ async function openGrid(role: string) {
 }
 const deletes = () => requests.filter((r) => r.startsWith("DELETE"))
 
-describe("deleting a contact (spec 0007, AC-16)", () => {
-    it("is blocked for a member in the row menu, by keyboard too, with the reason in view", async () => {
-        const {user, row} = await openGrid("org:member")
-        within(row).getAllByRole("button").at(-1)!.focus()
-        await user.keyboard("{Enter}")
-
-        const item = await screen.findByRole("menuitem", {name: /Delete/})
-        expect(item).toHaveAttribute("aria-disabled", "true")
-        expect(item).toHaveTextContent(REASON)
-        await user.keyboard("{End}")
-        expect(item).toHaveFocus()
-        await user.keyboard("{Enter}")
-
-        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-        expect(deletes()).toEqual([])
-    })
-
-    it("is blocked for a member in the bulk bar, and described by the reason", async () => {
-        const {user, row} = await openGrid("org:member")
-        await user.click(within(row).getByRole("checkbox"))
-
-        const button = await screen.findByRole("button", {name: /^Delete/})
-        expect(button).toHaveAccessibleDescription(REASON)
-        await user.click(button)
-
-        expect(deletes()).toEqual([])
-        expect(screen.getByText("Asha Mdoe")).toBeInTheDocument()
-    })
-
-    it("still lets a member edit", async () => {
+// What each role sees in this and the other tables: role-actions.test.tsx.
+describe("contact row actions (spec 0007, AC-16)", () => {
+    it("lets a member edit", async () => {
         const {user, row} = await openGrid("org:member")
         await user.click(within(row).getAllByRole("button").at(-1)!)
-        expect(await screen.findByRole("menuitem", {name: "Edit"})).not.toHaveAttribute("aria-disabled")
+        expect(await screen.findByRole("menuitem", {name: "Edit"})).toBeInTheDocument()
     })
 
-    it("works for an admin, after a confirmation", async () => {
+    it("lets an admin delete, after a confirmation", async () => {
         const {user, row} = await openGrid("org:admin")
         await user.click(within(row).getAllByRole("button").at(-1)!)
         const item = await screen.findByRole("menuitem", {name: "Delete"})
-        expect(item).not.toHaveAttribute("aria-disabled")
         await user.click(item)
         expect(deletes()).toEqual([])
 

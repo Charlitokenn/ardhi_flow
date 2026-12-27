@@ -85,7 +85,7 @@ describe("error codes", () => {
         expect(toast.error).not.toHaveBeenCalled()
     })
 
-    it.each([["rate_limited", 429], ["tenant_unavailable", 503], ["database_unavailable", 503]])(
+    it.each([["admin_only", 403], ["rate_limited", 429], ["tenant_unavailable", 503], ["database_unavailable", 503]])(
         "%s shows the message once and throws an error nobody shows again",
         async (code, status) => {
             fetchMock.mockResolvedValueOnce(json(status, {error: "Try again shortly", code}))

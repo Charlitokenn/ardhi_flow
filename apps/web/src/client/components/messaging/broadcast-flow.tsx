@@ -1,7 +1,7 @@
 "use client";
 
 import {motion} from "motion/react";
-import {useEffect, useId, useState} from "react";
+import {useEffect, useState} from "react";
 import {
     CheckCheckIcon,
     ChevronLeft,
@@ -34,7 +34,7 @@ import {apiClient} from "@/lib/api.ts";
 import {useAudiencePreview} from "@/lib/use-audience-preview.ts";
 import {useSmsSettings} from "@/lib/use-sms-settings.ts";
 import {ApiError, toastError} from "@/lib/api-error.ts";
-import {useAdminOnlyReason} from "@/lib/use-is-admin.ts";
+import {useIsAdmin} from "@/lib/use-is-admin.ts";
 
 type Step = "content" | "audience" | "send";
 
@@ -80,8 +80,7 @@ export default function BroadcastFlow({onBack, draft}: BroadcastFlowProps) {
     const setCampaign = (next: ComposeCampaign) => setCampaignState(normaliseCampaign(next));
 
     const smsSettings = useSmsSettings();
-    const adminOnly = useAdminOnlyReason();
-    const sendReasonId = useId();
+    const isAdmin = useIsAdmin();
     const preview = useAudiencePreview(campaign, currentStep !== "content");
     const previewResult = preview.data?.ok ? preview.data.data : null;
 
@@ -349,9 +348,6 @@ export default function BroadcastFlow({onBack, draft}: BroadcastFlowProps) {
                                 {saveDraft.isPending && !send.isPending ? "Saving..." : "Save draft"}
                             </button>
                         )}
-                        {adminOnly && stepIndex === steps.length - 1 && (
-                            <span id={sendReasonId} className="text-sm text-muted-foreground">{adminOnly}</span>
-                        )}
                         {stepIndex < steps.length - 1 ? (
                             <button
                                 onClick={handleNext}
@@ -360,16 +356,11 @@ export default function BroadcastFlow({onBack, draft}: BroadcastFlowProps) {
                                 Next
                                 <ChevronRight className="h-4 w-4"/>
                             </button>
-                        ) : (
+                        ) : isAdmin && (
                             <button
-                                onClick={() => {
-                                    if (!adminOnly) send.mutate();
-                                }}
-                                // Not `disabled` for a member, so the reason can be reached.
-                                disabled={!adminOnly && (!canSend || send.isPending)}
-                                aria-disabled={adminOnly ? true : undefined}
-                                aria-describedby={adminOnly ? sendReasonId : undefined}
-                                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+                                onClick={() => send.mutate()}
+                                disabled={!canSend || send.isPending}
+                                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
                             >
                                 {send.isPending ? "Sending..." : "Send Campaign"}
                             </button>

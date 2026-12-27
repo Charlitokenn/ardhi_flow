@@ -193,14 +193,18 @@ export function MessageTemplatesDataGrid() {
                 accessorKey: "isActive",
                 id: "isActive",
                 header: ({column}) => <DataGridColumnHeader title="Active" visibility column={column}/>,
-                cell: (info) => (
+                cell: (info) => isAdmin ? (
                     <Switch
                         checked={info.row.original.isActive}
-                        disabled={!isAdmin || toggleActiveMutation.isPending}
+                        disabled={toggleActiveMutation.isPending}
                         onCheckedChange={(checked) =>
                             toggleActiveMutation.mutate({id: info.row.original.id, isActive: checked})
                         }
                     />
+                ) : (
+                    <Badge variant={info.row.original.isActive ? "success-light" : "secondary"}>
+                        {info.row.original.isActive ? "Active" : "Inactive"}
+                    </Badge>
                 ),
                 meta: {skeleton: <Skeleton className="h-7 w-auto"/>},
                 enableSorting: false,

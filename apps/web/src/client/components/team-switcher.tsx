@@ -3,8 +3,6 @@ import {OrganizationProfile, useAuth, useOrganization} from "@clerk/react"
 import {useQuery} from "@tanstack/react-query"
 import {Dialog, DialogContent} from "@/components/ui/dialog"
 import {SettingsIcon} from "lucide-react"
-import {toast} from "sonner"
-import {ShieldUserIcon} from "@/assets/icons"
 import {DropdownMenu, DropdownMenuTrigger} from "@/components/ui/dropdown-menu"
 import {SidebarMenu, SidebarMenuButton, SidebarMenuItem} from "@/components/ui/sidebar"
 import {apiClient} from "@/lib/api.ts"
@@ -54,41 +52,50 @@ export function TeamSwitcher() {
 
     if (!organization) return null
 
+    const identity = (
+        <>
+            <div
+                className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                <img src={organization.imageUrl} className="rounded-lg size-8 object-cover" alt="logo"/>
+            </div>
+            <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium font-ubuntu">{organization.name}</span>
+                {settingsQuery.data?.slogan && (
+                    <span className="truncate text-xs text-muted-foreground">
+                        "{settingsQuery.data.slogan}"
+                    </span>
+                )}
+            </div>
+        </>
+    )
+
     return (
         <SidebarMenu>
             <SidebarMenuItem>
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <SidebarMenuButton
-                            size="lg"
-                            onClick={() => {
-                                if (!isAdmin) {
-                                    toast('Unauthorized', {
-                                        description: `Only admins can manage organization settings`,
-                                        duration: 5000,
-                                        icon: <ShieldUserIcon className="size-6"/>,
-                                    })
-                                    return
-                                }
-                                setSettingsTab("branding")
-                                setOpen(true)
-                            }}
-                        >
-                            <div
-                                className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                                <img src={organization.imageUrl} className="rounded-lg size-8 object-cover" alt="logo"/>
-                            </div>
-                            <div className="grid flex-1 text-left text-sm leading-tight">
-                                <span className="truncate font-medium font-ubuntu">{organization.name}</span>
-                                {settingsQuery.data?.slogan && (
-                                    <span className="truncate text-xs text-muted-foreground">
-                                        "{settingsQuery.data.slogan}"
-                                    </span>
-                                )}
-                            </div>
-                        </SidebarMenuButton>
-                    </DropdownMenuTrigger>
-                </DropdownMenu>
+                {isAdmin ? (
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <SidebarMenuButton
+                                size="lg"
+                                onClick={() => {
+                                    setSettingsTab("branding")
+                                    setOpen(true)
+                                }}
+                            >
+                                {identity}
+                            </SidebarMenuButton>
+                        </DropdownMenuTrigger>
+                    </DropdownMenu>
+                ) : (
+                    // Same layout, but only a name: settings are for admins.
+                    <SidebarMenuButton
+                        asChild
+                        size="lg"
+                        className="hover:bg-transparent hover:text-sidebar-foreground active:bg-transparent active:text-sidebar-foreground"
+                    >
+                        <div>{identity}</div>
+                    </SidebarMenuButton>
+                )}
             </SidebarMenuItem>
 
             <Dialog open={open} onOpenChange={setOpen}>

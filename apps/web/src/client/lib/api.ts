@@ -76,6 +76,8 @@ export function apiClient(getToken: GetToken) {
         case 'tenant_missing':
           handlers?.onWorkspaceUnavailable()
           break
+        // Reached when a role changed while the screen was open.
+        case 'admin_only':
         case 'rate_limited':
         case 'tenant_unavailable':
         case 'database_unavailable': {

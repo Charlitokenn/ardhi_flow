@@ -284,8 +284,8 @@ Ordered as Tracer Bullet: task 1 to 4 prove one thin path from the catalog to th
 13. [x] Update the text of `tenant:admin lock` (`scripts/lib/tenant-admin-actions.ts` says 5 minutes) and the docs: `AGENTS.md` and `apps/web/AGENTS.md` (KV, permissions), both runbooks (60 seconds in place of 5 minutes, no KV copy), `SCAFFOLD_NOTES.md`, `context/architecture.md`, `context/library-docs.md`, the progress tracker and the UI registry, satisfies **AC-5**, **AC-6**, **AC-18**
 
 **Slice 5: hide instead of disable** (added 2026-12-27)
-14. [ ] Hide the actions in the *Hidden actions* table, show the `admin_only` toast from `api.ts`, and remove the code it replaces. Change the tests that expect a reason, and add a member and an admin test for every row of the table, including the bulk bar with and without Delete, satisfies **AC-15**, **AC-16**
-15. [ ] Update the rule in `apps/web/AGENTS.md` and `context/ui-registry.md`, which both say a blocked action stays visible, satisfies **AC-16**
+14. [x] Hide the actions in the *Hidden actions* table, show the `admin_only` toast from `api.ts`, and remove the code it replaces. Change the tests that expect a reason, and add a member and an admin test for every row of the table, including the bulk bar with and without Delete, satisfies **AC-15**, **AC-16**
+15. [x] Update the rule in `apps/web/AGENTS.md` and `context/ui-registry.md`, which both say a blocked action stays visible, satisfies **AC-16**
 
 ## Migration plan
 

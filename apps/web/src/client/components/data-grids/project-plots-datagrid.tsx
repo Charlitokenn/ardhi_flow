@@ -66,8 +66,7 @@ import type {ClientProjectPlot} from "@ardhiflow/shared-schema"
 import type {NewPlot} from "../../../../drizzle/tenant/schema.ts"
 import {AddPlotForm} from "@/components/forms/projects/add-plot-form.tsx"
 import {ApiError, toastError} from "@/lib/api-error.ts"
-import {BlockedButton} from "@/components-reusable/reusable-guarded-action.tsx"
-import {useAdminOnlyReason} from "@/lib/use-is-admin.ts"
+import {useIsAdmin} from "@/lib/use-is-admin.ts"
 
 type Availability = "AVAILABLE" | "SOLD"
 
@@ -191,15 +190,6 @@ function DeletePlotPopover({
     container: HTMLDivElement | null
 }) {
     const [open, setOpen] = useState(false)
-    const adminOnly = useAdminOnlyReason()
-
-    if (adminOnly) {
-        return (
-            <BlockedButton reason={adminOnly} size="icon-sm" variant="ghost" aria-label={`Delete plot ${plotNumber}`}>
-                <Trash2Icon className="size-3.5 text-destructive"/>
-            </BlockedButton>
-        )
-    }
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
@@ -459,6 +449,7 @@ function CurrentOwnerCell({row}: PlotCellContext) {
 }
 
 function ActionsCell({row, table}: PlotCellContext) {
+    const isAdmin = useIsAdmin()
     const meta = getMeta(table)
     const {
         editingRowId,
@@ -514,12 +505,14 @@ function ActionsCell({row, table}: PlotCellContext) {
             >
                 <SquarePenIcon className="size-3.5"/>
             </Button>
-            <DeletePlotPopover
-                plotNumber={plot.plotNumber}
-                onConfirm={() => handleDelete(plot)}
-                disabled={editingRowId !== null || isDeletingRow}
-                container={container}
-            />
+            {isAdmin && (
+                <DeletePlotPopover
+                    plotNumber={plot.plotNumber}
+                    onConfirm={() => handleDelete(plot)}
+                    disabled={editingRowId !== null || isDeletingRow}
+                    container={container}
+                />
+            )}
         </div>
     )
 }
@@ -530,7 +523,7 @@ interface ProjectPlotsDataGridProps {
 }
 
 export function ProjectPlotsDataGrid({projectId, plots}: ProjectPlotsDataGridProps) {
-    const adminOnly = useAdminOnlyReason()
+    const isAdmin = useIsAdmin()
     const {getToken} = useAuth()
     const queryClient = useQueryClient()
     const api = apiClient(getToken)
@@ -920,8 +913,7 @@ export function ProjectPlotsDataGrid({projectId, plots}: ProjectPlotsDataGridPro
                 <TableActionBar
                     table={table}
                     onExport={() => exportSelected("plots")}
-                    onDelete={handleBulkDelete}
-                    deleteDisabledReason={adminOnly}
+                    onDelete={isAdmin ? handleBulkDelete : undefined}
                     portalContainer={container}
                 />
                 <Card className="w-full gap-3 py-0 mt-4">

@@ -50,7 +50,7 @@ Last updated: 2026-10-29 (NewContractSheet, spec 0005)
 
 ### TeamSwitcher
 - **File**: `components/team-switcher.tsx`
-- **Purpose**: Org switcher dropdown in the sidebar header; opens Clerk's organization profile for admins.
+- **Purpose**: Organization name, logo and slogan in the sidebar header. For admins it is a button that opens Clerk's organization profile. For members it is only a name, not a button.
 - **Props**: none (reads Clerk context directly via `useOrganization`/`useClerk`/`useAuth`)
 - **Used in**: `AppSidebar`
 - **Notes**: Renders nothing if there's no active organization.
@@ -150,7 +150,7 @@ Last updated: 2026-10-29 (NewContractSheet, spec 0005)
 - **File**: `components/data-grids/message-templates-datagrid.tsx`
 - **Purpose**: The template list on `/messaging/templates`, with an Active switch and a row actions menu.
 - **Used in**: `routes/_authed/_org/messaging/templates.tsx`
-- **Notes**: Preview is offered to every staff member. Edit, Duplicate, Delete and the Active switch are admin only. A default template never gets Edit or Delete, only Duplicate (spec 0002 AC-3).
+- **Notes**: Preview is offered to every staff member. Edit, Duplicate, Delete, New Template and the Active switch are admin only, and members do not see them (they get an Active or Inactive badge). A default template never gets Edit or Delete, only Duplicate (spec 0002 AC-3).
 
 ### MessageTemplateForm
 - **File**: `components/forms/messaging/message-template-form.tsx`
@@ -211,8 +211,7 @@ Last updated: 2026-10-29 (NewContractSheet, spec 0005)
 - **reusable-empty.tsx** — standard empty-state block (icon + message + optional CTA)
 - **reusable-stats.tsx** — metric/stat tile, used for dashboard-style summary numbers
 - **reusable-quick-actions.tsx** — quick-action button group
-- **reusable-table-action-bar.tsx** — bulk-action bar shown above a data grid when rows are selected. Pass `deleteDisabledReason` to keep Delete visible but blocked
-- **reusable-guarded-action.tsx** — `GuardedMenuItem` and `BlockedButton`: actions a member can see but not use. They stay focusable and give the reason, so never use `disabled` for this. Get the reason from `useAdminOnlyReason()`
+- **reusable-table-action-bar.tsx** — bulk-action bar shown above a data grid when rows are selected. Leave out `onDelete` when the person may not delete, and the button is not shown
 - **reusable-sheet.tsx** — side-sheet wrapper (create/edit panels)
 - **reusable-tooltip.tsx** — standard tooltip wrapper over shadcn's `Tooltip`
 - **Notes**: Use these before building a one-off equivalent — they exist specifically to avoid every feature area growing its own empty-state/stat-tile/tooltip variant.

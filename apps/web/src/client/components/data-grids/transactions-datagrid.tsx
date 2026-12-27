@@ -68,8 +68,7 @@ import {Skeleton} from "@/components/ui/skeleton.tsx";
 import {ReusableEmpty, SearchCardsIllustration,} from "@/components-reusable/reusable-empty.tsx";
 import {ArchiveIcon} from "@/assets/icons";
 import {ApiError, toastError} from "@/lib/api-error.ts";
-import {GuardedMenuItem} from "@/components-reusable/reusable-guarded-action.tsx";
-import {useAdminOnlyReason} from "@/lib/use-is-admin.ts";
+import {useIsAdmin} from "@/lib/use-is-admin.ts";
 
 interface IPayment {
     id: string;
@@ -208,7 +207,7 @@ function ActionsCell({
     onDelete: (data: ITransaction) => void;
     disabled?: boolean;
 }) {
-    const adminOnly = useAdminOnlyReason();
+    const isAdmin = useIsAdmin();
 
     return (
         <DropdownMenu>
@@ -235,14 +234,18 @@ function ActionsCell({
                 >
                     <EyeDashedIcon/> View
                 </DropdownMenuItem>
-                <DropdownMenuSeparator/>
-                <GuardedMenuItem
-                    variant="destructive"
-                    disabledReason={adminOnly}
-                    icon={<Trash2Icon/>}
-                    label="Delete"
-                    onSelect={() => onDelete(row.original)}
-                />
+                {isAdmin && (
+                    <>
+                        <DropdownMenuSeparator/>
+                        <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() => onDelete(row.original)}
+                            className="cursor-pointer"
+                        >
+                            <Trash2Icon/> Delete
+                        </DropdownMenuItem>
+                    </>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -253,7 +256,7 @@ const DELETE_ANIMATION_MS = 600;
 type TypeFilter = "all" | "income" | "expense";
 
 export function TransactionsDataGrid() {
-    const adminOnly = useAdminOnlyReason();
+    const isAdmin = useIsAdmin();
     const {getToken} = useAuth();
     const queryClient = useQueryClient();
     const api = apiClient(getToken);
@@ -798,8 +801,7 @@ export function TransactionsDataGrid() {
                 <TableActionBar
                     table={table}
                     onExport={() => exportSelected("transactions")}
-                    onDelete={handleBulkDelete}
-                    deleteDisabledReason={adminOnly}
+                    onDelete={isAdmin ? handleBulkDelete : undefined}
                 />
                 <Card className="w-full gap-3 py-0 mt-4">
                     <CardHeader className="flex items-center justify-between px-3.5 py-2">

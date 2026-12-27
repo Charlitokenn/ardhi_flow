@@ -65,8 +65,7 @@ import {TabsScrollSwitchSkeleton} from "@/components/custom-tabs-vertical.tsx";
 import {ReusableSheet} from "@/components-reusable/reusable-sheet.tsx";
 import {ReusableDeleteDialog} from "@/components-reusable/reusable-delete.tsx";
 import {ApiError, isAlreadyShown, toastError} from "@/lib/api-error.ts";
-import {GuardedMenuItem} from "@/components-reusable/reusable-guarded-action.tsx";
-import {useAdminOnlyReason} from "@/lib/use-is-admin.ts";
+import {useIsAdmin} from "@/lib/use-is-admin.ts";
 
 // Extends `ContactRecord` with the extra fields the grid itself needs
 // (`clientPhoto`, `createdAt`). The list endpoint already returns the full
@@ -129,7 +128,7 @@ function ActionsCell({
     onDelete: (data: IContact) => void;
     disabled?: boolean;
 }) {
-    const adminOnly = useAdminOnlyReason();
+    const isAdmin = useIsAdmin();
 
     return (
         <DropdownMenu>
@@ -156,14 +155,18 @@ function ActionsCell({
                 >
                     <EyeDashedIcon/> View
                 </DropdownMenuItem>
-                <DropdownMenuSeparator/>
-                <GuardedMenuItem
-                    variant="destructive"
-                    disabledReason={adminOnly}
-                    icon={<Trash2Icon/>}
-                    label="Delete"
-                    onSelect={() => onDelete(row.original)}
-                />
+                {isAdmin && (
+                    <>
+                        <DropdownMenuSeparator/>
+                        <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() => onDelete(row.original)}
+                            className="cursor-pointer"
+                        >
+                            <Trash2Icon/> Delete
+                        </DropdownMenuItem>
+                    </>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -253,7 +256,7 @@ function ViewSheetContent({viewingRowId}: { viewingRowId: string }) {
 }
 
 export function ContactsDataGrid() {
-    const adminOnly = useAdminOnlyReason();
+    const isAdmin = useIsAdmin();
     const {getToken} = useAuth();
     const queryClient = useQueryClient();
     const api = apiClient(getToken);
@@ -660,8 +663,7 @@ export function ContactsDataGrid() {
                 <TableActionBar
                     table={table}
                     onExport={() => exportSelected("contacts")}
-                    onDelete={handleBulkDelete}
-                    deleteDisabledReason={adminOnly}
+                    onDelete={isAdmin ? handleBulkDelete : undefined}
                 />
                 <Card className="w-full gap-3 py-0 mt-4">
                     <CardHeader className="flex items-center justify-between px-3.5 py-2">

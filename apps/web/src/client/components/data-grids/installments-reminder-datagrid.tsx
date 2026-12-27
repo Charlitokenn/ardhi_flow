@@ -1,4 +1,4 @@
-import {useEffect, useId, useMemo, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
 import {useAuth} from "@clerk/react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {apiClient} from "@/lib/api.ts";
@@ -376,20 +376,13 @@ function commentAuthorLabel(comment: IInstallmentComment): string {
 function CommentActionsPopover({
                                    onEdit,
                                    onDeleteClick,
-                                   disabledReason,
                                }: {
     onEdit: () => void;
     onDeleteClick: () => void;
-    /** Why this person may not change the comment, or null when they may. */
-    disabledReason: string | null;
 }) {
-    const reasonId = useId();
-    const blocked = disabledReason
-        ? {"aria-disabled": true, "aria-describedby": reasonId}
-        : {};
     const [open, setOpen] = useState(false);
     const itemClassName =
-        "group/dropdown-menu-item relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-left text-xs/relaxed outline-hidden select-none hover:bg-accent hover:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+        "group/dropdown-menu-item relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-left text-xs/relaxed outline-hidden select-none hover:bg-accent hover:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
@@ -408,9 +401,7 @@ function CommentActionsPopover({
                 <button
                     type="button"
                     className={itemClassName}
-                    {...blocked}
                     onClick={() => {
-                        if (disabledReason) return;
                         setOpen(false);
                         onEdit();
                     }}
@@ -424,9 +415,7 @@ function CommentActionsPopover({
                         itemClassName,
                         "text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20 [&_svg]:text-destructive",
                     )}
-                    {...blocked}
                     onClick={() => {
-                        if (disabledReason) return;
                         setOpen(false);
                         onDeleteClick();
                     }}
@@ -434,11 +423,6 @@ function CommentActionsPopover({
                     <Trash2Icon/>
                     Delete Comment
                 </button>
-                {disabledReason && (
-                    <p id={reasonId} className="px-2 py-1 text-xs text-muted-foreground">
-                        {disabledReason}
-                    </p>
-                )}
             </PopoverContent>
         </Popover>
     );
@@ -447,7 +431,8 @@ function CommentActionsPopover({
 /** One comment card: avatar + createdBy + actions popover up top, message
  *  below. System-generated entries (e.g. an automatic delinquency marker —
  *  eventType other than FOLLOWUP_COMMENT) get no actions popover, since
- *  they're part of the audit trail rather than something a user wrote.
+ *  they're part of the audit trail rather than something a user wrote. Nor
+ *  does a comment this person may not change.
  *  Clicking "Edit comment" turns the message into a Textarea in place, with
  *  Save/Cancel; "Delete Comment" opens a confirm dialog before removing it. */
 function CommentCard({
@@ -502,14 +487,13 @@ function CommentCard({
                         Plot No. {comment.plotNumber}
                     </Badge>
                 )}
-                {isUserComment && !isEditing && (
+                {isUserComment && canChange && !isEditing && (
                     <CommentActionsPopover
                         onEdit={() => {
                             setDraft(comment.message ?? "");
                             setIsEditing(true);
                         }}
                         onDeleteClick={() => setConfirmingDelete(true)}
-                        disabledReason={canChange ? null : "Only the author or an admin can change this comment"}
                     />
                 )}
             </FrameHeader>

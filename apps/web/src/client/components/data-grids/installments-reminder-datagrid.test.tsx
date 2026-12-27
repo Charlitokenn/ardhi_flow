@@ -24,7 +24,6 @@ Object.defineProperty(HTMLElement.prototype, "offsetWidth", {configurable: true,
 Element.prototype.getAnimations ??= () => []
 Element.prototype.scrollIntoView ??= () => undefined
 
-const REASON = "Only the author or an admin can change this comment"
 let comment: {createdBy: string | null; eventType: string}
 
 beforeEach(() => {
@@ -66,21 +65,12 @@ describe("changing a follow up comment (spec 0007, AC-15, AC-16)", () => {
     })
 
     it.each([["someone else", "user_9"], ["nobody known", null]])(
-        "is blocked for a member when it was written by %s, with the reason",
+        "is not offered to a member when it was written by %s",
         async (_who, createdBy) => {
             comment.createdBy = createdBy
-            const user = await openComments()
-            await user.click(await screen.findByRole("button", {name: "Comment actions"}))
-
-            for (const name of ["Edit comment", "Delete Comment"]) {
-                const button = screen.getByRole("button", {name})
-                expect(button).toBeEnabled()
-                expect(button).toHaveAttribute("aria-disabled", "true")
-                expect(button).toHaveAccessibleDescription(REASON)
-                await user.click(button)
-            }
-            expect(screen.queryByDisplayValue("Promised to pay on Friday")).not.toBeInTheDocument()
-            expect(screen.queryByText("Delete this comment?")).not.toBeInTheDocument()
+            await openComments()
+            expect(await screen.findByText("Promised to pay on Friday")).toBeInTheDocument()
+            expect(screen.queryByRole("button", {name: "Comment actions"})).not.toBeInTheDocument()
         },
     )
 

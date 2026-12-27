@@ -53,31 +53,27 @@ async function openLastStep(role: string) {
     )
     await user.click(screen.getByRole("button", {name: "Review & Send"}))
     await screen.findByText("100 SMS")
-    return {user, send: screen.getByRole("button", {name: "Send Campaign"})}
+    return user
 }
 const sends = () => requests.filter((r) => r.endsWith("/send"))
 
 describe("sending a campaign (spec 0007, AC-14, AC-16)", () => {
-    it("is blocked for a member, who can reach the button and its reason, and still save", async () => {
-        const {user, send} = await openLastStep("org:member")
+    it("is not offered to a member, who can still save", async () => {
+        const user = await openLastStep("org:member")
 
-        expect(send).toBeEnabled()
-        expect(send).toHaveAttribute("aria-disabled", "true")
-        expect(send).toHaveAccessibleDescription("Only an admin can do this")
-        send.focus()
-        await user.keyboard("{Enter}")
+        expect(screen.queryByRole("button", {name: "Send Campaign"})).not.toBeInTheDocument()
+        expect(screen.queryByText(/only an admin/i)).not.toBeInTheDocument()
         await user.click(screen.getByRole("button", {name: "Save draft"}))
 
         await vi.waitFor(() => expect(requests).toContain("PATCH /api/campaigns/c-1"))
         expect(sends()).toEqual([])
     })
 
-    it("works for an admin, with no reason shown", async () => {
-        const {user, send} = await openLastStep("org:admin")
+    it("works for an admin", async () => {
+        const user = await openLastStep("org:admin")
+        const send = screen.getByRole("button", {name: "Send Campaign"})
 
         await vi.waitFor(() => expect(send).toBeEnabled())
-        expect(send).not.toHaveAttribute("aria-disabled")
-        expect(screen.queryByText("Only an admin can do this")).not.toBeInTheDocument()
         await user.click(send)
 
         await vi.waitFor(() => expect(sends()).toEqual(["POST /api/campaigns/c-1/send"]))

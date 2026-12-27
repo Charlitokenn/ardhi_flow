@@ -51,8 +51,7 @@ import {ProjectsView} from "@/components/views/projects-view.tsx";
 import type {ClientProject} from "@ardhiflow/shared-schema";
 import {TabsScrollSwitchSkeleton} from "@/components/custom-tabs-vertical.tsx";
 import {ApiError, toastError} from "@/lib/api-error.ts";
-import {GuardedMenuItem} from "@/components-reusable/reusable-guarded-action.tsx";
-import {useAdminOnlyReason} from "@/lib/use-is-admin.ts";
+import {useIsAdmin} from "@/lib/use-is-admin.ts";
 
 interface IPlot {
     id: string;
@@ -143,7 +142,7 @@ function ActionsCell({
     onDelete: (data: IProject) => void;
     disabled?: boolean;
 }) {
-    const adminOnly = useAdminOnlyReason();
+    const isAdmin = useIsAdmin();
 
     return (
         <DropdownMenu>
@@ -170,14 +169,18 @@ function ActionsCell({
                 >
                     <EyeDashedIcon/> View
                 </DropdownMenuItem>
-                <DropdownMenuSeparator/>
-                <GuardedMenuItem
-                    variant="destructive"
-                    disabledReason={adminOnly}
-                    icon={<Trash2Icon/>}
-                    label="Delete"
-                    onSelect={() => onDelete(row.original)}
-                />
+                {isAdmin && (
+                    <>
+                        <DropdownMenuSeparator/>
+                        <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() => onDelete(row.original)}
+                            className="cursor-pointer"
+                        >
+                            <Trash2Icon/> Delete
+                        </DropdownMenuItem>
+                    </>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -223,7 +226,7 @@ function ViewSheetContent({viewingRowId}: { viewingRowId: string }) {
 }
 
 export function ProjectsDataGrid() {
-    const adminOnly = useAdminOnlyReason();
+    const isAdmin = useIsAdmin();
     const {getToken} = useAuth();
     const queryClient = useQueryClient();
     const api = apiClient(getToken);
@@ -606,8 +609,7 @@ export function ProjectsDataGrid() {
                 <TableActionBar
                     table={table}
                     onExport={() => exportSelected("projects")}
-                    onDelete={handleBulkDelete}
-                    deleteDisabledReason={adminOnly}
+                    onDelete={isAdmin ? handleBulkDelete : undefined}
                 />
                 <Card className="w-full gap-3 py-0 mt-4">
                     <CardHeader className="flex items-center justify-between px-3.5 py-2">
