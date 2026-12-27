@@ -76,7 +76,8 @@ Do these in order. The old Worker keeps working after step 1.
 
 Use a throwaway organization, never a real customer.
 
-1. Create a new organization in the app. Watch the setup screen turn into the dashboard. Add one contact.
+1. Create a new organization in the app. If you already have another one, it is held for the person limit: run
+   `approve --org-id <id>` first. Watch the setup screen turn into the dashboard. Add one contact.
 2. Delete the organization in Clerk. Access should end within about a minute, and `pending_deletion` should show in the catalog.
 3. Create a second throwaway organization. If it is held for the person limit, that is right. Leave it held, which skips the wait.
 4. Run `restore --from <first> --to <second>`, open the second organization, and check that the contact is there.
