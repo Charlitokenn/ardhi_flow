@@ -54,7 +54,7 @@ Clerk `organization.created` webhook to Cloudflare Queue to Neon project creatio
 with an idempotency guard against duplicate Neon projects.
 code in `src/worker/queue/provision-tenant.ts`, `src/worker/routes/webhooks/clerk.ts`, `src/worker/lib/tenant-setup.ts`
 
-### 2. Auth and tenant scoped API middleware · in-progress
+### 2. Auth and tenant scoped API middleware · in-progress · GA
 
 `clerkAuth()` verifies the Clerk session JWT, then `tenantResolver()` resolves the org to its tenant Neon connection and
 attaches a scoped Drizzle client, on every authed route.
@@ -71,6 +71,8 @@ code in `src/worker/middleware/clerk-auth.ts`, `src/worker/middleware/tenant-res
     - [x] Rate limit, one front door, log settings, docs (AC-5, AC-6, AC-11, AC-13, AC-18)
 - [x] Verify it: `/check verify auth and tenant scoped API middleware`
 - [x] Test it: `/test auth and tenant scoped API middleware`
+- [ ] Review it: `/check review auth and tenant scoped API middleware`
+- [ ] Document it: `/document changelog`
 
 ### 3. App shell and routing · existing
 
@@ -112,7 +114,7 @@ Land acquisitions tracked as projects, broken into individually sellable plots, 
 availability tracking. List and create are wired to the real API.
 code in `src/worker/routes/projects.ts`, `src/worker/routes/plots.ts`
 
-### 6. Sales / Plot Sale Contracts · in-progress
+### 6. Sales / Plot Sale Contracts · in-progress · GA
 
 Installment contracts against one or more plots of a project, flat rate or downpayment plans, with a database level one
 active contract per plot constraint. The listing grid is wired to real data. Contract creation is built to spec 0005: a
@@ -131,9 +133,11 @@ installment schedule in the grid.
     - [x] Commission step and review step with schedule preview and error handling (AC-6, AC-7, AC-10, AC-11, AC-13)
 - [ ] Verify it: `/check verify sales contract creation`
 - [ ] Test it: `/test sales contract creation`
+- [ ] Review it: `/check review sales contract creation`
+- [ ] Document it: `/document changelog`
   code in `src/worker/routes/contracts.ts`, `src/client/components/data-grids/contracts-datagrid.tsx`, `src/client/components/forms/sales/new-contract-sheet.tsx`, `packages/shared-schema/src/types/contracts.ts`
 
-### 7. Payments and Reconciliation · in-progress · needs a decision
+### 7. Payments and Reconciliation · in-progress · needs a decision · GA
 
 Client payments recorded against installments. Transactions listing and a "Record Transaction" action are wired to real
 data. Reconciliation is a bare page header only, with a "New Reconciliation" button wired to nothing, and its nav entry
@@ -164,7 +168,7 @@ the single plot edit uses.
 
 - [ ] Build it: `/develop bulk set price per sqm`
 
-### 22. Contract cancellation · needs a decision · from spec 0005
+### 22. Contract cancellation · needs a decision · GA · from spec 0005
 
 `DELETE /api/contracts/:id` is gated with 409 because the old delete hard deleted the contract, cascaded its
 installments and payments, and left its plots SOLD. A real cancellation keeps history, applies the cancellation fee,
@@ -277,7 +281,7 @@ placeholders.
 
 ## Slice 5: Tenant subscription billing
 
-### 12. Tenant subscription billing · in-progress · needs a decision
+### 12. Tenant subscription billing · in-progress · needs a decision · GA
 
 Let an org admin view and manage their own ArdhiFlow subscription: plan, payment method, invoices, cancel or upgrade.
 Confirmed in scope. A full billing component kit was already added (`components/billingsdk/*`: cancel subscription,
@@ -296,7 +300,7 @@ A job that applies a schema change to every already provisioned tenant project, 
 version tracking. First live run 2026-10-29 (migration `0009_contract_creation`, both tenants, dry run first).
 code in `scripts/migrate-tenants.ts`, `scripts/migrate-tenants-pg.ts`
 
-### 14. Provisioning lifecycle completeness · in-progress
+### 14. Provisioning lifecycle completeness · in-progress · GA
 
 Give every tenant a saved setup status, so a failed setup resumes and tells you, customers see a setup screen, new
 organizations are limited, and a deleted organization is locked and kept for 30 days. **Done when:** a setup stopped at
@@ -313,6 +317,8 @@ code in `src/worker/lib/tenant-lifecycle.ts`, `src/worker/lib/tenant-setup.ts`, 
     - [ ] Deletion: lock, unlock, reminders, purge, restore, runbook (AC-16 to AC-22)
 - [ ] Verify it: `/check verify provisioning lifecycle completeness`
 - [ ] Test it: `/test provisioning lifecycle completeness`
+- [ ] Review it: `/check review provisioning lifecycle completeness`
+- [ ] Document it: `/document changelog`
 
 ### 15. R2 wiring for tenant files
 
@@ -331,7 +337,7 @@ table.
 
 - [ ] Design what to check and how to log it (spec): `/architect real health checks and observability`
 
-### 17. Encryption key rotation strategy · in-progress
+### 17. Encryption key rotation strategy · in-progress · GA
 
 The keys in `TENANT_CONN_KEYRING` encrypt every tenant's connection string, so losing every copy loses access to all of
 them. The script and runbook exist, but the drills are still open. Designed in spec 0003: a versioned keyring, an operator script for scheduled and emergency rotation,
@@ -348,6 +354,8 @@ code in `src/worker/lib/crypto.ts`, `src/worker/lib/resilient-neon.ts`, `src/wor
     - [ ] Runbook, drill log, and leftover cleanup (AC-13, AC-14, AC-15)
 - [ ] Verify it: `/check verify encryption key rotation`
 - [ ] Test it: `/test encryption key rotation`
+- [ ] Review it: `/check review encryption key rotation`
+- [ ] Document it: `/document changelog`
 
 ### 19. Cached connection string protection · in-progress · from spec 0003
 
@@ -362,7 +370,7 @@ spec: [0007](../specs/0007-api-access-hardening/index.md)
 - [x] Design the cache protection (spec): [0007](../specs/0007-api-access-hardening/index.md)
 - [x] Built and verified with feature 2 (AC-5, AC-6)
 
-### 20. Rotation for other Worker secrets · needs a decision · from spec 0003
+### 20. Rotation for other Worker secrets · needs a decision · GA · from spec 0003
 
 `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`, `NEON_API_KEY`, and `CATALOG_DATABASE_URL` have no rotation procedure. Spec
 0003 covers only the tenant connection encryption key. **Done when:** each secret has a documented rotation procedure
