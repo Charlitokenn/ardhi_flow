@@ -13,7 +13,7 @@ Last updated: 2026-12-27 (API access hardening, spec 0007)
 | Status | # | Feature | Notes |
 |--------|---|---------|-------|
 | [x] | 1 | Multi-tenant provisioning pipeline | Webhook → Queue → Neon create → migrate → catalog write, with idempotency guard. Compiles and builds; **never run against live Neon/Clerk/Cloudflare infrastructure** per `SCAFFOLD_NOTES.md` — treat as unverified end-to-end until it has been. |
-| [x] | 2 | Auth + tenant-scoped API middleware | `clerkAuth()` + `tenantResolver()` chain built and used on every authed route. `CLERK_JWT_KEY` networkless verification confirmed against current Clerk docs. Hardened from spec 0007 on 2026-12-27: 60 second tenant cutoff, admin and author rules, rate limit, one error format, session problem screen. Not deployed yet. The `workers.dev` and preview addresses go off with that same deploy. |
+| [x] | 2 | Auth + tenant-scoped API middleware | `clerkAuth()` + `tenantResolver()` chain built and used on every authed route. `CLERK_JWT_KEY` networkless verification confirmed against current Clerk docs. Hardened from spec 0007 on 2026-12-27: 60 second tenant cutoff, admin and author rules, rate limit, one error format, session problem screen. Live since 2026-12-27, with the `workers.dev` and preview addresses off. |
 | [x] | 3 | App shell + routing | Full route tree, sidebar shell, mobile slide-over, Clerk-themed auth screens all present and building. |
 
 ## Phase 2 — Core Features
@@ -109,4 +109,5 @@ Files changed: worker: `app.ts` (new, takes the routes out of `index.ts`), `lib/
 Decisions: connection strings live in Worker memory for 60 seconds, never in KV. Members can no longer delete records, edit contracts or send campaigns. An extra error code, `not_found`, covers unknown paths.
 Fixed after the first check on 2026-12-27: the locked workspace screen has a "Check again" button (AC-8), and the comments icon on the Reminder page is a real button that the keyboard can reach (AC-16).
 Front door (task 12, 2026-12-27): `wrangler.jsonc` now answers only at `https://app.ardhiflow.cc`, with `workers_dev` and `preview_urls` off. `invocation_logs` is off too, because Cloudflare's masking rules miss some NextSMS webhook keys; our own request log masks them all. There are no live clients yet, so everything goes out in one deploy, not the two in the spec's Migration plan.
-Next: in Clerk, move the webhook from the `workers.dev` address to `https://app.ardhiflow.cc/api/webhooks/clerk` **before** deploying (on 2026-12-27 the live logs showed it still used `workers.dev`), then deploy.
+Deployed 2026-12-27 by merging into `main` (Cloudflare builds and deploys only that branch). The Clerk webhook uses `https://app.ardhiflow.cc/api/webhooks/clerk`. The first automatic tenant setup on the live app passed the same day, after replacing a `NEON_API_KEY` that Neon had rejected since October. A secret saved in the Cloudflare dashboard may only create a new version: it takes effect once that version is deployed.
+Next: `/check verify auth and tenant scoped API middleware` for the live steps.
