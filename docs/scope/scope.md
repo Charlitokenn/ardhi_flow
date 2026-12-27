@@ -30,7 +30,7 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | 11 | Dashboard and Reports                 | Slice 4    | in-progress |
 | 12 | Tenant subscription billing           | Slice 5    | in-progress |
 | 13 | Migration fan out for live tenants    | Hardening  | existing    |
-| 14 | Provisioning lifecycle completeness   | Hardening  | planned     |
+| 14 | Provisioning lifecycle completeness   | Hardening  | in-progress |
 | 15 | R2 wiring for tenant files            | Hardening  | planned     |
 | 16 | Real health checks and observability  | Hardening  | planned     |
 | 17 | Encryption key rotation strategy      | Hardening  | in-progress |
@@ -44,6 +44,7 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | 25 | Commission and contract defaults      | Slice 2    | planned     |
 | 26 | Lighter contracts list endpoint       | Hardening  | planned     |
 | 27 | Database key on plot active contract  | Hardening  | planned     |
+| 28 | Operator admin portal                 | Hardening  | planned     |
 
 ## Foundations
 
@@ -283,13 +284,22 @@ A job that applies a schema change to every already provisioned tenant project, 
 version tracking. First live run 2026-10-29 (migration `0009_contract_creation`, both tenants, dry run first).
 code in `scripts/migrate-tenants.ts`, `scripts/migrate-tenants-pg.ts`
 
-### 14. Provisioning lifecycle completeness · needs a decision
+### 14. Provisioning lifecycle completeness · in-progress
 
-Handle `organization.deleted` (currently unhandled, so deleting or renaming an org in Clerk orphans its Neon project and
-catalog row) and add abuse protection on the provisioning webhook. **Done when:** deleting an org in Clerk cleans up or
-flags its Neon project and catalog row, and a burst of webhook deliveries cannot exhaust Neon project quota.
+Give every tenant a saved setup status, so a failed setup resumes and tells you, customers see a setup screen, new
+organizations are limited, and a deleted organization is locked and kept for 30 days. **Done when:** a setup stopped at
+any step finishes on the same Neon project, a burst of new organizations cannot exhaust the Neon project quota, and
+deleting an org in Clerk locks its tenant until you remove or restore it.
+spec: [0006](../specs/0006-tenant-provisioning-lifecycle/index.md)
 
-- [ ] Design the cleanup and abuse protection approach (spec): `/architect provisioning lifecycle completeness`
+- [x] Design the cleanup and abuse protection approach (spec): `/architect provisioning lifecycle completeness`
+- [ ] Build it: `/develop provisioning lifecycle completeness`
+    - [ ] Saved status end to end: catalog migration, claimed setup, setup screen (AC-1, AC-3, AC-7, AC-23)
+    - [ ] Recovery and alerts: resume, spaced retries, sweep, emails, Try again (AC-2, AC-4 to AC-6, AC-8, AC-9, AC-14, AC-15)
+    - [ ] Limits and approvals, with the operator command (AC-10 to AC-14)
+    - [ ] Deletion: lock, unlock, reminders, purge, restore, runbook (AC-16 to AC-22)
+- [ ] Verify it: `/check verify provisioning lifecycle completeness`
+- [ ] Test it: `/test provisioning lifecycle completeness`
 
 ### 15. R2 wiring for tenant files
 
@@ -357,6 +367,14 @@ opened.
 going without it. (The docs no longer claim the key exists.)
 
 - [ ] Decide on the constraint (spec): `/architect plot active contract foreign key`
+
+### 28. Operator admin portal · needs a decision · from spec 0006
+
+A signed in screen for you, the operator, to see tenants and approve, refuse, retry, lock, restore or remove them,
+replacing the local `tenant:admin` command. It reuses the functions in `tenant-lifecycle.ts`. **Done when:** a held
+organization can be approved from a phone, and nobody but the operator can open the portal.
+
+- [ ] Design it (spec): `/architect operator admin portal`
 
 ## Deferred
 
