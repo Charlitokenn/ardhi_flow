@@ -3,9 +3,11 @@ import { zValidator } from '@hono/zod-validator'
 import { createInsertSchema } from 'drizzle-zod'
 import { eq, and, desc } from 'drizzle-orm'
 import type { Env, Variables } from '../types'
+import { requireAdmin } from '../middleware/require-admin'
 import { accounts } from '../../../drizzle/tenant/schema'
 
-const insertAccountSchema = createInsertSchema(accounts).omit({ id: true, createdAt: true, updatedAt: true })
+// isDeleted is set only by DELETE, which is for admins (spec 0007, AC-17).
+const insertAccountSchema = createInsertSchema(accounts).omit({ id: true, createdAt: true, updatedAt: true, isDeleted: true })
 
 const accountsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
   .get('/', async (c) => {
@@ -25,12 +27,12 @@ const accountsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
     if (!row) return c.json({ error: 'Not found' }, 404)
     return c.json(row)
   })
-  .post('/', zValidator('json', insertAccountSchema), async (c) => {
+  .post('/', requireAdmin(), zValidator('json', insertAccountSchema), async (c) => {
     const input = c.req.valid('json')
     const [created] = await c.get('tenantDb').insert(accounts).values(input).returning()
     return c.json(created, 201)
   })
-  .patch('/:id', zValidator('json', insertAccountSchema.partial()), async (c) => {
+  .patch('/:id', requireAdmin(), zValidator('json', insertAccountSchema.partial()), async (c) => {
     const id = c.req.param('id')
     const input = c.req.valid('json')
     const [updated] = await c.get('tenantDb')
@@ -41,7 +43,7 @@ const accountsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
     if (!updated) return c.json({ error: 'Not found' }, 404)
     return c.json(updated)
   })
-  .delete('/:id', async (c) => {
+  .delete('/:id', requireAdmin(), async (c) => {
     const id = c.req.param('id')
     const [deleted] = await c.get('tenantDb')
       .update(accounts)

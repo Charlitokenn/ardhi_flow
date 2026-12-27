@@ -10,6 +10,7 @@ import {
     type SmsCampaignInput,
 } from '@ardhiflow/shared-schema'
 import type {Env, Variables} from '../types'
+import {requireAdmin} from '../middleware/require-admin'
 import {contacts, messageTemplates, smsCampaigns, smsMessages} from '../../../drizzle/tenant/schema'
 import {loadSmsSettings, SMS_NOT_CONFIGURED, type LoadedSmsSettings} from '../lib/sms-settings'
 import {mapSendReplyStatus} from '../lib/nextsms'
@@ -373,7 +374,7 @@ const campaignsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
     // Sends the saved draft (AC-10, AC-11). Works only on what is stored: the
     // compose flow saves first. Returns once the messages are QUEUED; the
     // send-sms queue consumer hands them to NextSMS in the background.
-    .post('/:id/send', zValidator('param', idParamSchema), async (c) => {
+    .post('/:id/send', requireAdmin(), zValidator('param', idParamSchema), async (c) => {
         const {id} = c.req.valid('param')
         const db = c.get('tenantDb')
         const orgId = c.get('orgId')

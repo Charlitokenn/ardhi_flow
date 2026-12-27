@@ -4,7 +4,7 @@ import type { Env } from '../../types'
 import { getCatalogDb } from '../../db/catalog'
 import { closePresence } from '../../durable-objects/tenant-presence'
 import { alertOnce } from '../../lib/operator-alerts'
-import { tenantCacheKey } from '../../lib/tenant-db'
+import { forgetTenant } from '../../lib/tenant-db'
 import {
   admitOrganization,
   isReadyToSetUp,
@@ -69,7 +69,7 @@ webhooks.post('/clerk', async (c) => {
     case 'organization.deleted': {
       const { row, changed } = await lockTenant(db, orgId)
       // Repeated on every delivery, so a resend finishes what a crash left.
-      await c.env.TENANT_CACHE.delete(tenantCacheKey(orgId))
+      forgetTenant(orgId)
       c.executionCtx.waitUntil(closePresence(c.env, orgId))
       if (changed) await logEvent(db, orgId, 'organization_deleted', row.status)
       break

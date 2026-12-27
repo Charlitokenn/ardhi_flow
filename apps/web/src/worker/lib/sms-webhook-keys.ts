@@ -2,7 +2,10 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import type { Env } from '../types'
 import { getCatalogDb } from '../db/catalog'
 import { tenantProjects } from '../../../drizzle/catalog/schema'
-import type { WaitUntil } from './tenant-db'
+
+// All this needs from an execution context. Hono's and the Workers runtime's
+// ExecutionContext types differ, and both satisfy it.
+type WaitUntil = { waitUntil(promise: Promise<unknown>): void }
 
 // The only place outside tenant-db.ts that reads or writes the catalog, and a
 // deliberate, narrow exception to "routes never touch the catalog DB": three

@@ -4,12 +4,11 @@ import { createInsertSchema } from 'drizzle-zod'
 import { eq, and, asc, desc } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Env, Variables } from '../types'
+import { requireAdmin } from '../middleware/require-admin'
 import { expenses, plots, projectAcquisitions, projects } from '../../../drizzle/tenant/schema'
 
-const insertProjectSchema = createInsertSchema(projects).omit({ id: true, createdAt: true, updatedAt: true })
-
-// Bulk import schema
-const bulkProjectRowSchema = insertProjectSchema.omit({ isDeleted: true })
+// isDeleted is set only by DELETE, which is for admins (spec 0007, AC-17).
+const insertProjectSchema = createInsertSchema(projects).omit({ id: true, createdAt: true, updatedAt: true, isDeleted: true })
 
 const bulkImportBodySchema = z.object({
   rows: z.array(z.record(z.string(), z.unknown())).min(1),
@@ -42,7 +41,7 @@ const projectsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
 
     for (let i = 0; i < rows.length; i++) {
       const rowNumber = i + 1
-      const parsed = bulkProjectRowSchema.safeParse(rows[i])
+      const parsed = insertProjectSchema.safeParse(rows[i])
 
       if (!parsed.success) {
         const fieldErrors = parsed.error.flatten().fieldErrors
@@ -125,7 +124,7 @@ const projectsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
     if (!updated) return c.json({ error: 'Not found' }, 404)
     return c.json(updated)
   })
-  .delete('/:id', async (c) => {
+  .delete('/:id', requireAdmin(), async (c) => {
     const id = c.req.param('id')
     const [deleted] = await c.get('tenantDb')
       .update(projects)

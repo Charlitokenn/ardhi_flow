@@ -27,6 +27,7 @@ export const SMS_CHUNK_SIZE = 500
 // NextSMS's logs can lag a fresh submit, so the first look that finds nothing
 // waits this long and looks once more before giving up.
 const LOGS_RETRY_DELAY_SECONDS = 120
+const DEAD_LETTER_RETRY_DELAY_SECONDS = 300
 
 const UNCONFIRMED = 'unconfirmed, check NextSMS'
 
@@ -100,10 +101,12 @@ export async function finaliseCampaign(db: TenantDb, campaignId: string): Promis
 
 type ChunkOutcome = { kind: 'done' } | { kind: 'retry'; delaySeconds?: number }
 
-async function sendChunk(env: Env, message: SmsSendMessage, ctx: ExecutionContext): Promise<ChunkOutcome> {
+async function sendChunk(env: Env, message: SmsSendMessage): Promise<ChunkOutcome> {
   const { orgId, campaignId, batchRef } = message
-  const tenant = await getTenantDbForOrg(env, orgId, ctx)
+  const tenant = await getTenantDbForOrg(env, orgId)
   if (!tenant.ok) {
+    // Nothing is wrong with the messages, so never mark them failed for this.
+    if (tenant.reason === 'unavailable') throw new Error('Catalog unavailable')
     console.error(`[send-sms] org ${orgId} batch ${batchRef}: tenant unavailable (${tenant.reason})`)
     // A decrypt failure may be a keyring being rolled out; the rest won't fix themselves.
     return tenant.reason === 'decrypt_failed' ? { kind: 'retry' } : { kind: 'done' }
@@ -249,10 +252,10 @@ function matchReply(rows: { id: string; phoneNumber: string }[], reply: NextSmsS
   })
 }
 
-export async function handleSmsSendQueue(batch: MessageBatch<SmsSendMessage>, env: Env, ctx: ExecutionContext) {
+export async function handleSmsSendQueue(batch: MessageBatch<SmsSendMessage>, env: Env) {
   for (const message of batch.messages) {
     try {
-      const outcome = await sendChunk(env, message.body, ctx)
+      const outcome = await sendChunk(env, message.body)
       if (outcome.kind === 'retry') message.retry(outcome.delaySeconds ? { delaySeconds: outcome.delaySeconds } : undefined)
       else message.ack()
     } catch (err) {
@@ -268,12 +271,13 @@ export async function handleSmsSendQueue(batch: MessageBatch<SmsSendMessage>, en
 
 // sms-send-dlq: a chunk that ran out of retries. Fails its remaining QUEUED
 // rows closed (unconfirmed if a submit had started) and finalises.
-export async function handleSmsSendDeadLetterQueue(batch: MessageBatch<SmsSendMessage>, env: Env, ctx: ExecutionContext) {
+export async function handleSmsSendDeadLetterQueue(batch: MessageBatch<SmsSendMessage>, env: Env) {
   for (const message of batch.messages) {
     const { orgId, campaignId, batchRef } = message.body
     try {
-      const tenant = await getTenantDbForOrg(env, orgId, ctx)
+      const tenant = await getTenantDbForOrg(env, orgId)
       if (!tenant.ok) {
+        if (tenant.reason === 'unavailable') throw new Error('Catalog unavailable')
         message.ack()
         continue
       }
@@ -290,7 +294,8 @@ export async function handleSmsSendDeadLetterQueue(batch: MessageBatch<SmsSendMe
       message.ack()
     } catch (err) {
       console.error(`[send-sms-dlq] org ${orgId} batch ${batchRef}: ${err instanceof Error ? err.name : 'error'}`)
-      message.retry()
+      // Three tries only (wrangler.jsonc), so spread them past a short outage.
+      message.retry({ delaySeconds: DEAD_LETTER_RETRY_DELAY_SECONDS })
     }
   }
 }

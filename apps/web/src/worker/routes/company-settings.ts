@@ -3,6 +3,7 @@ import { zValidator } from '@hono/zod-validator'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Env, Variables } from '../types'
+import { requireAdmin } from '../middleware/require-admin'
 import { companySettings, COMPANY_SETTINGS_ID } from '../../../drizzle/tenant/schema'
 
 // Hex color, e.g. "#1e3a5f" — rejected (422) rather than stored, since a bad
@@ -51,11 +52,7 @@ const companySettingsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
       signerTitle: row.signerTitle,
     })
   })
-  .put('/', zValidator('json', companySettingsBodySchema), async (c) => {
-    if (c.get('orgRole') !== 'org:admin') {
-      return c.json({ error: 'Only an org admin can update company settings' }, 403)
-    }
-
+  .put('/', requireAdmin(), zValidator('json', companySettingsBodySchema), async (c) => {
     const body = c.req.valid('json')
 
     if (body.primaryColor != null && body.primaryColor !== '' && !HEX_COLOR_REGEX.test(body.primaryColor)) {

@@ -4,6 +4,7 @@ import {createInsertSchema} from 'drizzle-zod'
 import {and, desc, eq} from 'drizzle-orm'
 import {z} from 'zod'
 import type {Env, Variables} from '../types'
+import {requireAdmin} from '../middleware/require-admin'
 import {contacts, messageTemplates} from '../../../drizzle/tenant/schema'
 import {
     findDueItemsForContact,
@@ -48,13 +49,6 @@ function reminderTimingInvariantError(body: string, reminderTiming: string | nul
     return null
 }
 
-function requireAdmin(c: {get: (key: 'orgRole') => string}): {error: string} | null {
-    if (c.get('orgRole') !== 'org:admin') {
-        return {error: 'Only an org admin can manage message templates'}
-    }
-    return null
-}
-
 const messageTemplatesRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
     .get('/', async (c) => {
         const rows = await c.get('tenantDb')
@@ -64,10 +58,7 @@ const messageTemplatesRoute = new Hono<{ Bindings: Env; Variables: Variables }>(
             })
         return c.json(rows)
     })
-    .post('/', zValidator('json', insertMessageTemplateSchema), async (c) => {
-        const forbidden = requireAdmin(c)
-        if (forbidden) return c.json(forbidden, 403)
-
+    .post('/', requireAdmin(), zValidator('json', insertMessageTemplateSchema), async (c) => {
         const input = c.req.valid('json')
         const invariantError = reminderTimingInvariantError(input.body, input.reminderTiming)
         if (invariantError) return c.json({error: invariantError}, 422)
@@ -118,10 +109,7 @@ const messageTemplatesRoute = new Hono<{ Bindings: Env; Variables: Variables }>(
         const result = renderMessageTemplate({body, reminderTiming}, {firstName, dueItems})
         return c.json(result)
     })
-    .patch('/:id', zValidator('param', idParamSchema), zValidator('json', insertMessageTemplateSchema.partial()), async (c) => {
-        const forbidden = requireAdmin(c)
-        if (forbidden) return c.json(forbidden, 403)
-
+    .patch('/:id', requireAdmin(), zValidator('param', idParamSchema), zValidator('json', insertMessageTemplateSchema.partial()), async (c) => {
         const id = c.req.valid('param').id
         const input = c.req.valid('json')
         const db = c.get('tenantDb')
@@ -151,10 +139,7 @@ const messageTemplatesRoute = new Hono<{ Bindings: Env; Variables: Variables }>(
             .returning()
         return c.json(updated)
     })
-    .delete('/:id', zValidator('param', idParamSchema), async (c) => {
-        const forbidden = requireAdmin(c)
-        if (forbidden) return c.json(forbidden, 403)
-
+    .delete('/:id', requireAdmin(), zValidator('param', idParamSchema), async (c) => {
         const id = c.req.valid('param').id
         const db = c.get('tenantDb')
 
@@ -174,10 +159,7 @@ const messageTemplatesRoute = new Hono<{ Bindings: Env; Variables: Variables }>(
         if (!deleted) return c.json({error: 'Not found'}, 404)
         return c.json({success: true})
     })
-    .post('/:id/duplicate', zValidator('param', idParamSchema), zValidator('json', z.object({name: z.string().trim().min(1).optional()})), async (c) => {
-        const forbidden = requireAdmin(c)
-        if (forbidden) return c.json(forbidden, 403)
-
+    .post('/:id/duplicate', requireAdmin(), zValidator('param', idParamSchema), zValidator('json', z.object({name: z.string().trim().min(1).optional()})), async (c) => {
         const id = c.req.valid('param').id
         const {name} = c.req.valid('json')
         const db = c.get('tenantDb')

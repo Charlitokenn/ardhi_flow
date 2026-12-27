@@ -63,7 +63,7 @@ const nextsmsWebhook = new Hono<{ Bindings: Env }>().post('/:key', async (c) => 
 
   let tenant
   try {
-    tenant = await getTenantDbForOrg(c.env, orgId, c.executionCtx)
+    tenant = await getTenantDbForOrg(c.env, orgId)
   } catch (err) {
     if (!(err instanceof KeyringError)) throw err
     console.error(`[nextsms-webhook] ${err.message}`)
@@ -71,6 +71,8 @@ const nextsmsWebhook = new Hono<{ Bindings: Env }>().post('/:key', async (c) => 
   }
   // A tenant that is no longer active: acknowledged and ignored.
   if (!tenant.ok) {
+    // The delivery sweep picks this report up later.
+    if (tenant.reason === 'unavailable') return c.body(null, 503)
     if (tenant.reason === 'decrypt_failed') return c.body(null, 500)
     return c.body(null, 200)
   }

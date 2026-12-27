@@ -2,13 +2,12 @@
 //
 // After an emergency key rotation (`rotate:keys --emergency`) every tenant's
 // database password changes, but the tenant resolver may still hold the old
-// connection string in KV for up to 5 minutes. A query then fails with a
+// connection string in memory for up to 60 seconds. A query then fails with a
 // database authentication error. When that happens this client, at most once
 // per request:
 //
-//   1. asks `refresh()` for a fresh connection string (the resolver deletes the
-//      cached copy, re-reads and decrypts the catalog value, and writes the
-//      fresh value back to the cache),
+//   1. asks `refresh()` for a fresh connection string (the resolver forgets its
+//      copy, re-reads and decrypts the catalog value, and remembers that),
 //   2. replays the same query, or the same batch, on a client built from it.
 //
 // A rejected password means no statement ran, so replaying is safe for single

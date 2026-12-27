@@ -4,6 +4,7 @@ import {createInsertSchema} from 'drizzle-zod'
 import {and, asc, desc, eq} from 'drizzle-orm'
 import {z} from 'zod'
 import type {Env, Variables} from '../types'
+import {requireAdmin} from '../middleware/require-admin'
 import {
     commissionPayouts,
     CONTACT_TYPE,
@@ -18,17 +19,15 @@ import {
     vendorJobs,
 } from '../../../drizzle/tenant/schema'
 
-const insertContactSchema = createInsertSchema(contacts).omit({id: true, createdAt: true, updatedAt: true})
+// isDeleted is set only by DELETE, which is for admins (spec 0007, AC-17).
+const insertContactSchema = createInsertSchema(contacts).omit({id: true, createdAt: true, updatedAt: true, isDeleted: true})
 
-// Bulk import never accepts isDeleted from the client either — it's server
-// controlled, same as id/createdAt/updatedAt.
-//
 // createInsertSchema takes "required" from the table, where mobile_number is
 // nullable and contact_type has a default — so without these overrides a row
 // missing either one (or with a blank fullName) was silently created. The
 // import spec requires all three (0005 AC-4).
 const requiredText = z.string().trim().min(1, {error: 'Required'})
-const bulkContactRowSchema = insertContactSchema.omit({isDeleted: true}).extend({
+const bulkContactRowSchema = insertContactSchema.extend({
     fullName: requiredText,
     mobileNumber: requiredText,
     contactType: z.enum(CONTACT_TYPE.enumValues),
@@ -275,7 +274,7 @@ const contactsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
         if (!updated) return c.json({error: 'Not found'}, 404)
         return c.json(updated)
     })
-    .delete('/:id', async (c) => {
+    .delete('/:id', requireAdmin(), async (c) => {
         const id = c.req.param('id')
         const [deleted] = await c.get('tenantDb')
             .update(contacts)

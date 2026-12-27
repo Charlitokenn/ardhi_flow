@@ -9,6 +9,7 @@
 // code. Never a connection string or a raw reply from Neon.
 
 import type { Env } from '../types'
+import { safeErrorInfo } from './errors'
 import {
   type AlertKind,
   type AlertSubject,
@@ -87,7 +88,10 @@ async function send(env: Env, subject: string, lines: string[]): Promise<void> {
   })
 }
 
-const reason = (err: unknown) => (err instanceof Error ? err.message : 'unknown error')
+// Our own messages say what is missing. A database error's message can hold
+// query values, so only its class and code are logged.
+const reason = (err: unknown) =>
+  err instanceof Error && err.constructor === Error && !err.cause ? err.message : safeErrorInfo(err)
 
 export async function sendAlert(env: Env, db: CatalogDb, kind: AlertKind, subject: AlertSubject): Promise<boolean> {
   try {

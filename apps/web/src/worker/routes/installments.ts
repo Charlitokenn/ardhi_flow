@@ -4,6 +4,8 @@ import {createInsertSchema} from 'drizzle-zod'
 import {and, desc, eq} from 'drizzle-orm'
 import {z} from 'zod'
 import type {Env, Variables} from '../types'
+import {knownError} from '../lib/errors'
+import {isAdmin} from '../middleware/require-admin'
 import {contractEvents, contractInstallments} from '../../../drizzle/tenant/schema'
 
 // Follow-up comments are logged as contractEvents rows (eventType:
@@ -30,6 +32,15 @@ const insertInstallmentCommentSchema = createInsertSchema(contractEvents)
 const updateInstallmentCommentSchema = z.object({
     message: z.string().trim().min(1, 'Message is required'),
 })
+
+// Its author or an admin. A comment with no author is for admins only
+// (spec 0007, AC-15).
+function canChangeComment(
+    c: {get: (key: 'orgRole' | 'userId') => string},
+    comment: {createdBy: string | null},
+): boolean {
+    return isAdmin(c.get('orgRole')) || (comment.createdBy !== null && comment.createdBy === c.get('userId'))
+}
 
 // Powers the Reminder page's installment datagrid: every installment across
 // every contract, flattened with just enough of the client / plot →
@@ -113,12 +124,13 @@ const installmentsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
                     eq(contractEvents.id, commentId),
                     eq(contractEvents.installmentId, installmentId),
                 ),
-                columns: {id: true, eventType: true},
+                columns: {id: true, eventType: true, createdBy: true},
             })
             if (!existing) return c.json({error: 'Comment not found'}, 404)
             if (existing.eventType !== 'FOLLOWUP_COMMENT') {
                 return c.json({error: 'Only follow-up comments can be edited'}, 400)
             }
+            if (!canChangeComment(c, existing)) return knownError(c, 'not_author')
 
             const [updated] = await db
                 .update(contractEvents)
@@ -142,12 +154,13 @@ const installmentsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
                 eq(contractEvents.id, commentId),
                 eq(contractEvents.installmentId, installmentId),
             ),
-            columns: {id: true, eventType: true},
+            columns: {id: true, eventType: true, createdBy: true},
         })
         if (!existing) return c.json({error: 'Comment not found'}, 404)
         if (existing.eventType !== 'FOLLOWUP_COMMENT') {
             return c.json({error: 'Only follow-up comments can be deleted'}, 400)
         }
+        if (!canChangeComment(c, existing)) return knownError(c, 'not_author')
 
         const [deleted] = await db
             .delete(contractEvents)

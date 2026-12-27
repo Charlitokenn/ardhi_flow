@@ -10,8 +10,12 @@ export interface Env {
   // Static assets (the built React app) — configured in wrangler.jsonc.
   ASSETS: Fetcher
 
-  // Tenant connection-info cache, keyed by Clerk org_id.
+  // SMS webhook keys, the last SMS balance and the test send counter. Never a
+  // tenant connection string (spec 0007, AC-6).
   TENANT_CACHE: KVNamespace
+
+  // About 600 API requests a minute per user (middleware/rate-limit.ts).
+  API_RATE_LIMITER: RateLimit
 
   // Per-tenant file storage.
   TENANT_FILES: R2Bucket
@@ -43,6 +47,9 @@ export interface Env {
   // NextSMS API base URL (https://messaging-service.co.tz). A var, not a
   // constant, so local development can point at a mock.
   NEXTSMS_BASE_URL: string
+  // Web addresses a Clerk token may be made for, comma separated. The API
+  // answers 500 without it.
+  CLERK_ALLOWED_ORIGINS: string
 
   // Secrets — set via `wrangler secret put <NAME>` / .dev.vars locally.
   CATALOG_DATABASE_URL: string
@@ -58,6 +65,8 @@ export interface Env {
 }
 
 export interface Variables {
+  // Set by requestLog(). In every error answer and log line.
+  requestId: string
   userId: string
   orgId: string
   orgRole: string

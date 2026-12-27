@@ -13,21 +13,35 @@
 	// IMPORTANT: this is also why the presence websocket is mounted under
 	// /api/party/* and not /party/* — only /api/* is forced through the
 	// Worker first. Anything outside that gets the SPA fallback instead of
-	// ever reaching src/worker/index.ts.
+	// ever reaching src/worker/app.ts.
 	"assets": {
 		"directory": "./dist/client",
 		"binding": "ASSETS",
 		"not_found_handling": "single-page-application",
 		"run_worker_first": ["/api/*"]
 	},
-	// KV cache for resolved tenant connection info, keyed by Clerk org_id.
-	// Avoids a catalog-DB round trip on every request. Create with:
+	// KV for small SMS values: which tenant a webhook key belongs to, the last
+	// known NextSMS balance, and how many test messages were sent this hour.
+	// Tenant connection strings never go in here (spec 0007): they stay in each
+	// Worker instance's memory for 60 seconds. Create with:
 	//   wrangler kv namespace create TENANT_CACHE
 	"kv_namespaces": [
 		{
 			"binding": "TENANT_CACHE",
 			"id": "ac8862da8d734bb2be5685440d93731f",
 			"remote": false //TODO - Return to true in production
+		}
+	],
+	// About 600 API requests a minute per signed in user (spec 0007). It counts
+	// separately in each Cloudflare location. The id must stay unique in the account.
+	"ratelimits": [
+		{
+			"name": "API_RATE_LIMITER",
+			"namespace_id": "7001",
+			"simple": {
+				"limit": 600,
+				"period": 60
+			}
 		}
 	],
 	// R2 bucket for tenant file storage (see chat notes on why R2 over Neon
@@ -135,6 +149,10 @@
 	// — never committed here.
 	"vars": {
 		"DEFAULT_TENANT_REGION": "aws-eu-central-1",
+		// Web addresses a login token may come from, separated by commas. The API
+		// refuses every request without it. Locally, set it to
+		// http://localhost:5173 in .dev.vars.
+		"CLERK_ALLOWED_ORIGINS": "https://app.ardhiflow.cc",
 		"OPERATOR_ALERT_FROM": "alerts@ardhiflow.cc",
 		// Each tenant's own NextSMS token lives encrypted in its sms_settings row
 		// (docs/specs/0004-sms-send-flow); only the base URL is config.
@@ -145,6 +163,7 @@
 	"observability": {
 		"enabled": false,
 		"head_sampling_rate": 1,
+		"redact_query_string": true,
 		"logs": {
 			"enabled": true,
 			"head_sampling_rate": 1,

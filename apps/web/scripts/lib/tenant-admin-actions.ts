@@ -52,7 +52,7 @@ import {
 } from '../../src/worker/lib/tenant-lifecycle'
 import { runSetupAttempt } from '../../src/worker/lib/tenant-setup'
 
-// Longer than the 5 minute connection cache, so by then no request can still
+// Much longer than the 60 seconds the Worker remembers a connection, so by then no request can still
 // be writing to the database that is about to be swapped out.
 const PAUSE_BEFORE_SWAP_MS = 6 * 60_000
 const LEASE_RENEW_MS = 2 * 60_000
@@ -199,7 +199,7 @@ export async function lock(deps: AdminDeps, orgId: string, options: { force: boo
       ? `${orgId} had no database, so it is marked deleted.`
       : `${orgId} is locked. You can delete its database after ${row.deleteAfter?.toISOString()}.`,
   )
-  deps.log('Anyone still signed in loses access within 5 minutes.')
+  deps.log('Anyone still signed in loses access within 60 seconds.')
 }
 
 const tenantDbFor = (connectionUri: string) => drizzle(neon(connectionUri))

@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Hono } from 'hono'
+import { NeonDbError } from '@neondatabase/serverless'
 import { Webhook } from 'svix'
+import { handleError } from '../lib/errors'
+import { forgetTenant } from '../lib/tenant-db'
 import type { Env } from '../types'
 import * as lifecycle from '../lib/tenant-lifecycle'
 import webhooks from './webhooks/clerk'
@@ -9,13 +13,22 @@ const clerk = vi.hoisted(() => ({
   claims: { sub: 'user_1', org_id: 'org_1', org_role: 'org:admin' } as Record<string, string>,
   getOrganization: vi.fn(),
 }))
+// The token rules have their own tests (index.test.ts).
+vi.mock('../middleware/clerk-auth', () => ({
+  clerkAuth: () => async (c: { set: (key: string, value: string) => void }, next: () => Promise<void>) => {
+    c.set('userId', clerk.claims.sub)
+    c.set('orgId', clerk.claims.org_id)
+    c.set('orgRole', clerk.claims.org_role)
+    await next()
+  },
+}))
 vi.mock('@clerk/backend', () => ({
-  verifyToken: async () => clerk.claims,
   createClerkClient: () => ({ organizations: { getOrganization: clerk.getOrganization } }),
 }))
 vi.mock('@clerk/backend/errors', () => ({ isClerkAPIResponseError: (err: unknown) => !!(err as { clerk?: boolean }).clerk }))
 const presence = vi.hoisted(() => ({ close: vi.fn(async () => undefined) }))
 vi.mock('../durable-objects/tenant-presence', () => ({ closePresence: presence.close }))
+vi.mock('../lib/tenant-db', () => ({ forgetTenant: vi.fn() }))
 vi.mock('../lib/operator-alerts', () => ({ alertOnce: vi.fn(async () => undefined) }))
 vi.mock('../lib/tenant-lifecycle', async (original) => ({
   isReadyToSetUp: (await original<typeof lifecycle>()).isReadyToSetUp,
@@ -31,27 +44,27 @@ vi.mock('../lib/tenant-lifecycle', async (original) => ({
 const mocked = vi.mocked(lifecycle)
 const SECRET = `whsec_${Buffer.from('a test signing secret').toString('base64')}`
 const queueSend = vi.fn()
-const cache = { get: vi.fn(), delete: vi.fn() }
 const env = {
   CATALOG_DATABASE_URL: 'postgres://u:p@catalog.test/db',
   CLERK_WEBHOOK_SECRET: SECRET,
   DEFAULT_TENANT_REGION: 'aws-eu-central-1',
-  TENANT_CACHE: cache,
+  API_RATE_LIMITER: { limit: async () => ({ success: true }) },
   TENANT_PROVISION_QUEUE: { send: queueSend },
 } as unknown as Env
 const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} } as never
 
 const pendingRow = { status: 'pending', nextAttemptAt: new Date(0), leaseExpiresAt: null } as lifecycle.TenantRow
 const call = async (method: string, path: string) => {
-  const res = await workspaceStatus.request(path, { method, headers: { Authorization: 'Bearer t' } }, env, ctx)
+  const app = new Hono<{ Bindings: Env }>().route('/', workspaceStatus)
+  app.onError(handleError)
+  const res = await app.request(path, { method, headers: { Authorization: 'Bearer t' } }, env, ctx)
   return { status: res.status, body: await res.json() }
 }
 
 beforeEach(() => {
   clerk.claims = { sub: 'user_1', org_id: 'org_1', org_role: 'org:admin' }
   clerk.getOrganization.mockReset()
-  for (const fn of [queueSend, cache.get, cache.delete, presence.close]) fn.mockReset()
-  cache.get.mockResolvedValue(null)
+  for (const fn of [queueSend, presence.close]) fn.mockReset()
   mocked.getTenantStatus.mockReset().mockResolvedValue(null)
   mocked.getRetryAvailableAt.mockReset().mockResolvedValue(null)
   mocked.retryFailedSetup.mockReset().mockResolvedValue(false)
@@ -60,16 +73,16 @@ beforeEach(() => {
 })
 
 describe('GET /api/workspace-status', () => {
-  it('needs a session with an organization', async () => {
-    expect((await workspaceStatus.request('/', {}, env, ctx)).status).toBe(401)
-    clerk.claims = { sub: 'user_1' }
-    expect((await call('GET', '/')).status).toBe(403)
+  it('answers 503 when the catalog cannot be reached, after a second try', async () => {
+    mocked.getTenantStatus.mockRejectedValue(Object.assign(new NeonDbError('down'), { sourceError: new Error('down') }))
+    expect(await call('GET', '/')).toMatchObject({ status: 503, body: { code: 'tenant_unavailable' } })
+    expect(mocked.getTenantStatus).toHaveBeenCalledTimes(2)
   })
 
-  it('answers ready from the cache without reading the catalog', async () => {
-    cache.get.mockResolvedValue('postgres://secret')
-    expect((await call('GET', '/')).body).toEqual({ state: 'ready', canRetry: false, retryAvailableAt: null })
-    expect(mocked.getTenantStatus).not.toHaveBeenCalled()
+  it('reports a failed write the same way, without repeating it', async () => {
+    mocked.retryFailedSetup.mockRejectedValue(Object.assign(new NeonDbError('down'), { sourceError: new Error('down') }))
+    expect(await call('POST', '/retry')).toMatchObject({ status: 503, body: { code: 'tenant_unavailable' } })
+    expect(mocked.retryFailedSetup).toHaveBeenCalledTimes(1)
   })
 
   it('offers a retry to admins only', async () => {
@@ -153,10 +166,10 @@ describe('Clerk webhook', () => {
     expect((await post('organization.created', { id: 'org_1', name: 'Acme', created_by: 'user_1' })).status).toBe(500)
   })
 
-  it('locks, clears the cached connection and closes presence (AC-16)', async () => {
+  it('locks, forgets the connection and closes presence (AC-16)', async () => {
     mocked.lockTenant.mockResolvedValue({ row: { status: 'pending_deletion' } as lifecycle.TenantRow, changed: true })
     expect((await post('organization.deleted', { id: 'org_1', deleted: true })).status).toBe(200)
-    expect(cache.delete).toHaveBeenCalledWith('conn:org_1')
+    expect(forgetTenant).toHaveBeenCalledWith('org_1')
     expect(presence.close).toHaveBeenCalledWith(env, 'org_1')
   })
 

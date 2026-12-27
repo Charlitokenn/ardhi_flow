@@ -4,10 +4,12 @@ import {createInsertSchema} from 'drizzle-zod'
 import {and, desc, eq} from 'drizzle-orm'
 import {z} from 'zod'
 import type {Env, Variables} from '../types'
+import {requireAdmin} from '../middleware/require-admin'
 import {plots} from '../../../drizzle/tenant/schema'
 
 // availability, activeContractId and contactId change only through the sale
-// write (POST /contracts), never from a plot body (spec 0005, AC-4).
+// write (POST /contracts), never from a plot body (spec 0005, AC-4). isDeleted
+// is set only by DELETE, which is for admins (spec 0007, AC-17).
 const insertPlotSchema = createInsertSchema(plots).omit({
     id: true,
     createdAt: true,
@@ -15,6 +17,7 @@ const insertPlotSchema = createInsertSchema(plots).omit({
     availability: true,
     activeContractId: true,
     contactId: true,
+    isDeleted: true,
 })
 
 // drizzle-zod maps `numeric` to a plain string with no number check, so the
@@ -24,12 +27,8 @@ function isInvalidPricePerSqm(value: string | null | undefined): boolean {
     return value != null && !/^[1-9]\d*$/.test(value)
 }
 
-// Bulk import schema — mirrors projects.ts: isDeleted is never accepted from
-// a bulk row (rows always come in as active), everything else (including
-// projectId, which the client injects per-row before posting) is validated
-// the same way a single POST /plots would be.
-const bulkPlotRowSchema = insertPlotSchema.omit({isDeleted: true})
-
+// Bulk rows (including projectId, which the client injects per-row before
+// posting) are validated the same way a single POST /plots is.
 const bulkImportBodySchema = z.object({
     rows: z.array(z.record(z.string(), z.unknown())).min(1),
 })
@@ -63,7 +62,7 @@ const plotsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
 
         for (let i = 0; i < rows.length; i++) {
             const rowNumber = i + 1
-            const parsed = bulkPlotRowSchema.safeParse(rows[i])
+            const parsed = insertPlotSchema.safeParse(rows[i])
 
             if (!parsed.success) {
                 const fieldErrors = parsed.error.flatten().fieldErrors
@@ -122,7 +121,7 @@ const plotsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
         if (!updated) return c.json({error: 'Not found'}, 404)
         return c.json(updated)
     })
-    .delete('/:id', async (c) => {
+    .delete('/:id', requireAdmin(), async (c) => {
         const id = c.req.param('id')
         const [deleted] = await c.get('tenantDb')
             .update(plots)

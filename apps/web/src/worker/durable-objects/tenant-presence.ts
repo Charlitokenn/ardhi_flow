@@ -3,7 +3,8 @@ import {createClerkClient} from "@clerk/backend";
 import type {Env} from "../types";
 import {getCatalogDb} from "../db/catalog";
 import {getTenantStatus} from "../lib/tenant-lifecycle";
-import {verifyClerkToken} from "../middleware/clerk-auth";
+import {errorResponse, safeErrorInfo} from "../lib/errors";
+import {verifySession} from "../middleware/clerk-auth";
 
 /**
  * Tenant presence, as a Durable Object inside the ArdhiFlow Worker.
@@ -12,7 +13,7 @@ import {verifyClerkToken} from "../middleware/clerk-auth";
  * connects with `room: organization.id`, so tenant A and tenant B are
  * physically different DO instances. Nothing shared to leak between them.
  *
- * Mounted under /api/party/* in src/worker/index.ts — NOT /party/* — because
+ * Mounted under /api/party/* in src/worker/app.ts — NOT /party/* — because
  * wrangler.jsonc's `assets.run_worker_first` is scoped to `["/api/*"]`.
  * Anything outside that prefix gets intercepted by the Assets binding and
  * `not_found_handling: "single-page-application"` before it ever reaches
@@ -131,7 +132,7 @@ export class TenantPresence extends Server<Env> {
     }
 
     onError(_connection: Connection<PresenceUser>, error: unknown) {
-        console.error(`Presence connection error in room ${this.name}:`, error);
+        console.error(`Presence connection error in room ${this.name}: ${safeErrorInfo(error)}`);
         this.broadcastRoster();
     }
 
@@ -203,58 +204,48 @@ export class TenantPresence extends Server<Env> {
 }
 
 /**
- * Edge auth guard for the presence websocket. Shares the same
- * verifyToken({ secretKey, jwtKey }) call as clerkAuth() in
- * src/worker/middleware/clerk-auth.ts via verifyClerkToken(), but reads the
- * token from a query param instead of an Authorization header — the browser
- * WebSocket API can't set custom headers on the upgrade request, so the
- * client attaches `?token=<sessionToken>` instead (see use-tenant-presence.ts)
- * — and checks org_id against this specific room rather than just requiring
- * one to be present.
+ * Edge auth guard for the presence websocket. The same verifySession() rules as
+ * clerkAuth(), but the token comes from a query param instead of an
+ * Authorization header — the browser WebSocket API can't set custom headers on
+ * the upgrade request, so the client attaches `?token=<sessionToken>` instead
+ * (see use-tenant-presence.ts) — and the organization must be this room's.
  */
 export async function verifyPresenceConnection(
     request: Request,
     roomId: string,
-    env: Pick<Env, "CLERK_SECRET_KEY" | "CLERK_JWT_KEY" | "CATALOG_DATABASE_URL">
+    env: Pick<Env, "CLERK_SECRET_KEY" | "CLERK_JWT_KEY" | "CLERK_ALLOWED_ORIGINS" | "CATALOG_DATABASE_URL">
 ): Promise<Request | Response> {
     const token = new URL(request.url).searchParams.get("token") ?? "";
-    if (!token) return new Response("Missing token", {status: 401});
+    if (!token) return errorResponse(request.headers, "missing_token");
+
+    const session = await verifySession(token, env);
+    if (!session.ok) return errorResponse(request.headers, session.code);
+    if (session.orgId !== roomId) return errorResponse(request.headers, "no_organization");
+
+    let active: boolean;
+    try {
+        active = await isTenantActive(env, session.orgId);
+    } catch {
+        return errorResponse(request.headers, "tenant_unavailable");
+    }
+    if (!active) return errorResponse(request.headers, "tenant_inactive", 403);
+
+    request.headers.set("X-User-Id", session.userId);
+    request.headers.set("X-Presence-Name", encodeURIComponent("Unknown user"));
+    request.headers.delete("X-Presence-Image-Url");
+    request.headers.delete("X-Presence-Email");
 
     try {
-        const claims = await verifyClerkToken(token, env);
+        const user = await createClerkClient({secretKey: env.CLERK_SECRET_KEY}).users.getUser(session.userId);
+        const name = user.fullName ?? user.username ?? "Unknown user";
+        const email = user.emailAddresses.find(({id}) => id === user.primaryEmailAddressId)?.emailAddress;
 
-        const orgId = claims.org_id as string | undefined;
-        if (!orgId || orgId !== roomId) {
-            return new Response("Forbidden: org mismatch", {status: 403});
-        }
-
-        let active: boolean;
-        try {
-            active = await isTenantActive(env, orgId);
-        } catch {
-            return new Response("Could not check the workspace", {status: 503});
-        }
-        if (!active) return new Response("Workspace is not available", {status: 403});
-
-        request.headers.set("X-User-Id", claims.sub);
-        request.headers.set("X-Presence-Name", encodeURIComponent("Unknown user"));
-        request.headers.delete("X-Presence-Image-Url");
-        request.headers.delete("X-Presence-Email");
-
-        try {
-            const user = await createClerkClient({secretKey: env.CLERK_SECRET_KEY}).users.getUser(claims.sub);
-            const name = user.fullName ?? user.username ?? "Unknown user";
-            const email = user.emailAddresses.find(({id}) => id === user.primaryEmailAddressId)?.emailAddress;
-
-            request.headers.set("X-Presence-Name", encodeURIComponent(name));
-            if (user.imageUrl) request.headers.set("X-Presence-Image-Url", encodeURIComponent(user.imageUrl));
-            if (email) request.headers.set("X-Presence-Email", encodeURIComponent(email));
-        } catch (error) {
-            console.error("Failed to load verified Clerk presence profile:", error);
-        }
-
-        return request;
-    } catch {
-        return new Response("Unauthorized", {status: 401});
+        request.headers.set("X-Presence-Name", encodeURIComponent(name));
+        if (user.imageUrl) request.headers.set("X-Presence-Image-Url", encodeURIComponent(user.imageUrl));
+        if (email) request.headers.set("X-Presence-Email", encodeURIComponent(email));
+    } catch (error) {
+        console.error(`Failed to load verified Clerk presence profile: ${safeErrorInfo(error)}`);
     }
+
+    return request;
 }

@@ -12,6 +12,7 @@ import {
   todayInContractTimeZone,
 } from '@ardhiflow/shared-schema'
 import type { Env, Variables } from '../types'
+import { requireAdmin } from '../middleware/require-admin'
 import type { TenantDb } from '../lib/tenant-db'
 import {
   commissionPayouts,
@@ -26,6 +27,7 @@ import {
 const insertContractSchema = createInsertSchema(plotSaleContracts).omit({ id: true, createdAt: true, updatedAt: true })
 const updateContractSchema = insertContractSchema.omit({
   projectId: true,
+  createdBy: true,
   status: true,
   completedAt: true,
   cancelledAt: true,
@@ -358,7 +360,7 @@ const contractsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
       return c.json(created, 201)
     },
   )
-  .patch('/:id', zValidator('json', updateContractSchema), async (c) => {
+  .patch('/:id', requireAdmin(), zValidator('json', updateContractSchema), async (c) => {
     const id = c.req.param('id')
     const input = c.req.valid('json')
     const [updated] = await c.get('tenantDb')
@@ -372,7 +374,7 @@ const contractsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
   // A delete here would hard delete the contract, cascade its installments and
   // payments, and leave its plots SOLD. Gated until the cancellation feature
   // exists (spec 0005, Follow-up).
-  .delete('/:id', async (c) => {
+  .delete('/:id', requireAdmin(), async (c) => {
     return c.json({ error: 'Cancellation is not available yet' }, 409)
   })
 

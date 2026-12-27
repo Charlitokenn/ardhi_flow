@@ -248,7 +248,7 @@ describe('admin only actions (AC-4)', () => {
         const {status, body} = await send(db, method, path, json, 'org:member')
 
         expect(status).toBe(403)
-        expect(body.error).toBe('Only an org admin can manage message templates')
+        expect(body.error).toBe('Only an admin can do this')
         expect(inserts).toHaveLength(0)
         expect(db.update).not.toHaveBeenCalled()
     })

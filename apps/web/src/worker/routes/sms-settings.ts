@@ -2,6 +2,7 @@ import {Hono} from 'hono'
 import {zValidator} from '@hono/zod-validator'
 import {z} from 'zod'
 import type {Env, Variables} from '../types'
+import {isAdmin, requireAdmin} from '../middleware/require-admin'
 import {smsSettings} from '../../../drizzle/tenant/schema'
 import {decryptSecret, encryptSecret, randomUrlToken} from '../lib/crypto'
 import {createNextSmsClient} from '../lib/nextsms'
@@ -33,7 +34,7 @@ const smsSettingsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
         if (!row) {
             return c.json({configured: false as const, senderId: null, tokenLast4: null, webhookUrl: null, verifyToken: null})
         }
-        if (c.get('orgRole') !== 'org:admin') {
+        if (!isAdmin(c.get('orgRole'))) {
             return c.json({configured: true as const, senderId: row.senderId, tokenLast4: null, webhookUrl: null, verifyToken: null})
         }
 
@@ -51,11 +52,7 @@ const smsSettingsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
             verifyToken: verifyToken.plaintext,
         })
     })
-    .put('/', zValidator('json', putBodySchema), async (c) => {
-        if (c.get('orgRole') !== 'org:admin') {
-            return c.json({error: 'forbidden', message: 'Only an org admin can change SMS settings'}, 403)
-        }
-
+    .put('/', requireAdmin(), zValidator('json', putBodySchema), async (c) => {
         const {senderId, apiToken: submittedToken} = c.req.valid('json')
         const db = c.get('tenantDb')
         const keyring = c.get('keyring')

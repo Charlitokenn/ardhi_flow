@@ -23,7 +23,7 @@ const HEARTBEAT_INTERVAL_MS = 20_000;
  * Tracks who's online in the current tenant (Clerk organization).
  *
  * Connects same-origin to the presence Durable Object mounted at
- * /api/party/tenant-presence/:orgId (see src/worker/index.ts) — no host to
+ * /api/party/tenant-presence/:orgId (see src/worker/app.ts) — no host to
  * configure, host defaults to window.location.host.
  *
  * `room` and `enabled` are both watched by usePartySocket itself: it

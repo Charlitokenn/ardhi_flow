@@ -1,62 +1,99 @@
 import {createMiddleware} from 'hono/factory'
 import {verifyToken} from '@clerk/backend'
+import {TokenVerificationError} from '@clerk/backend/errors'
+import {knownError} from '../lib/errors'
 import type {Env, Variables} from '../types'
 
-// Shared by clerkAuth() below and verifyPresenceConnection() in
-// durable-objects/tenant-presence.ts — both need the exact same
-// verifyToken({ secretKey, jwtKey }) call against a Clerk session token,
-// they just differ in what they do with the resulting claims afterward
-// (clerkAuth requires an org_id at all; the presence guard requires it to
-// match a specific room).
-export function verifyClerkToken(token: string, env: Pick<Env, 'CLERK_SECRET_KEY' | 'CLERK_JWT_KEY'>) {
-    return verifyToken(token, {
-        secretKey: env.CLERK_SECRET_KEY,
-        jwtKey: env.CLERK_JWT_KEY,
-    })
+type LoginEnv = Pick<Env, 'CLERK_JWT_KEY' | 'CLERK_ALLOWED_ORIGINS'>
+
+export type SessionResult =
+    | {ok: true; userId: string; orgId: string; orgRole: string}
+    | {ok: false; code: 'invalid_token' | 'no_organization' | 'server_config'}
+
+const ORG_ID = /^org_[A-Za-z0-9_]+$/
+
+// Whether the login key can be read, remembered per key value.
+let checkedKey: {pem: string; readable: boolean} | null = null
+
+// Clerk reports an unreadable key as an invalid signature, the same as a forged
+// token, so our own mistake would look like everyone's bad login. Hence this.
+async function isReadableLoginKey(pem: string | undefined): Promise<boolean> {
+    if (!pem) return false
+    if (checkedKey?.pem === pem) return checkedKey.readable
+
+    let readable = false
+    try {
+        const body = pem.replace(/-----(BEGIN|END) PUBLIC KEY-----/g, '').replace(/\s/g, '')
+        const der = Uint8Array.from(atob(body), (char) => char.charCodeAt(0))
+        await crypto.subtle.importKey('spki', der, {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256'}, false, ['verify'])
+        readable = true
+    } catch {
+        // Not a key.
+    }
+    checkedKey = {pem, readable}
+    return readable
 }
 
-// Verifies locally against Clerk's JWT public key (no network round trip to
-// Clerk per request) — pass `jwtKey`, not just `secretKey`. Clerk's own docs
-// call this out specifically for V8 isolate runtimes (Cloudflare Workers,
-// Vercel Edge): without it, verifyToken() falls back to fetching the JWKS
-// over the network on cache misses, which defeats the point of verifying at
-// the edge. Get the key from Clerk dashboard → API Keys → Advanced → JWT
-// public key, store it as the CLERK_JWT_KEY secret. Requires the frontend
-// to send the Clerk session token as `Authorization: Bearer <token>` — get
-// it with `await getToken()` from `useAuth()` and attach it in your API
-// client / Hono RPC fetch wrapper.
+const refuse = (code: 'invalid_token' | 'no_organization', reason: string): SessionResult => {
+    console.warn(`[clerk-auth] refused: ${reason}`)
+    return {ok: false, code}
+}
+
+// The only place that reads a Clerk session token, for the API (clerkAuth
+// below) and the presence socket (durable-objects/tenant-presence.ts). See spec
+// 0007, "Login check".
 //
-// org_id / org_role only show up in the token if you've added them to your
-// session token's custom claims in the Clerk dashboard (Sessions → Edit →
-// Customize session token):
+// Verified locally with CLERK_JWT_KEY (Clerk dashboard → API Keys → Advanced →
+// JWT public key). `secretKey` is left out on purpose: with it, Clerk would
+// fetch its keys over the network when ours is missing.
+//
+// org_id / org_role come from the session token's custom claims in the Clerk
+// dashboard (Sessions → Customize session token):
 //   { "org_id": "{{org.id}}", "org_role": "{{org.role}}", "org_slug": "{{org.slug}}" }
-// Without that, every request here will 403 as "No active organization"
-// even for a signed-in user, since Clerk supports personal accounts too.
+// Without those, Clerk's own `o` claim is used.
+export async function verifySession(token: string, env: LoginEnv): Promise<SessionResult> {
+    const allowedOrigins = (env.CLERK_ALLOWED_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean)
+    if (allowedOrigins.length === 0 || !(await isReadableLoginKey(env.CLERK_JWT_KEY))) {
+        console.error(`[clerk-auth] ${allowedOrigins.length === 0 ? 'CLERK_ALLOWED_ORIGINS is empty' : 'CLERK_JWT_KEY is missing or unreadable'}`)
+        return {ok: false, code: 'server_config'}
+    }
+
+    let claims: Awaited<ReturnType<typeof verifyToken>>
+    try {
+        claims = await verifyToken(token, {jwtKey: env.CLERK_JWT_KEY})
+    } catch (err) {
+        return refuse('invalid_token', err instanceof TokenVerificationError ? err.reason : 'unreadable-token')
+    }
+
+    if (!claims.sub) return refuse('invalid_token', 'no-user')
+    // The web address the token was made for. Checked here and not with Clerk's
+    // `authorizedParties`, which refuses tokens without one (the mobile app).
+    if (claims.azp && !allowedOrigins.includes(claims.azp)) return refuse('invalid_token', 'origin-not-allowed')
+    // Signed in, but a required step (such as choosing an organization) is open.
+    if (claims.sts === 'pending') return refuse('no_organization', 'session-pending')
+
+    const custom = claims as {org_id?: unknown; org_role?: unknown; o?: {id?: unknown; rol?: unknown}}
+    const [orgId, orgRole] = custom.org_id == null
+        ? [custom.o?.id, custom.o?.rol ? `org:${custom.o.rol}` : '']
+        : [custom.org_id, custom.org_role]
+    // Also refuses an unfilled template such as "{{org.id}}".
+    if (typeof orgId !== 'string' || !ORG_ID.test(orgId)) return refuse('no_organization', 'no-organization')
+
+    return {ok: true, userId: claims.sub, orgId, orgRole: typeof orgRole === 'string' ? orgRole : ''}
+}
+
+// Requires the client to send the Clerk session token as
+// `Authorization: Bearer <token>` (see client/lib/api.ts).
 export const clerkAuth = () =>
     createMiddleware<{ Bindings: Env; Variables: Variables }>(async (c, next) => {
-        const token = c.req.header('Authorization')?.replace('Bearer ', '')
+        const token = /^Bearer\s+(\S+)\s*$/i.exec(c.req.header('Authorization') ?? '')?.[1]
+        if (!token) return knownError(c, 'missing_token')
 
-        if (!token) {
-            return c.json({error: 'Missing session token'}, 401)
-        }
+        const session = await verifySession(token, c.env)
+        if (!session.ok) return knownError(c, session.code)
 
-        try {
-            const claims = await verifyToken(token, {
-                secretKey: c.env.CLERK_SECRET_KEY,
-                jwtKey: c.env.CLERK_JWT_KEY,
-            })
-
-            const orgId = claims.org_id as string | undefined
-            if (!orgId) {
-                return c.json({error: 'No active organization'}, 403)
-            }
-
-            c.set('userId', claims.sub)
-            c.set('orgId', orgId)
-            c.set('orgRole', (claims.org_role as string | undefined) ?? '')
-        } catch {
-            return c.json({error: 'Invalid or expired session token'}, 401)
-        }
-
+        c.set('userId', session.userId)
+        c.set('orgId', session.orgId)
+        c.set('orgRole', session.orgRole)
         await next()
     })

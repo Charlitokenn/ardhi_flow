@@ -5,7 +5,8 @@ import { closePresence, TenantPresence, verifyPresenceConnection } from './tenan
 const status = vi.hoisted(() => ({ read: vi.fn() }))
 vi.mock('../lib/tenant-lifecycle', () => ({ getTenantStatus: status.read }))
 vi.mock('../db/catalog', () => ({ getCatalogDb: () => ({}) }))
-vi.mock('../middleware/clerk-auth', () => ({ verifyClerkToken: async () => ({ sub: 'user_1', org_id: 'org_1' }) }))
+const session = vi.hoisted(() => ({ verify: vi.fn() }))
+vi.mock('../middleware/clerk-auth', () => ({ verifySession: session.verify }))
 vi.mock('@clerk/backend', () => ({ createClerkClient: () => ({ users: { getUser: async () => ({ emailAddresses: [] }) } }) }))
 // The real base class only loads inside the Workers runtime.
 vi.mock('partyserver', () => ({
@@ -42,6 +43,7 @@ function openRoom() {
 
 beforeEach(() => {
   status.read.mockReset().mockResolvedValue('active')
+  session.verify.mockReset().mockResolvedValue({ ok: true, userId: 'user_1', orgId: 'org_1', orgRole: 'org:member' })
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
@@ -55,6 +57,16 @@ describe('tenant presence and the tenant status (AC-16)', () => {
     expect((await connect()).status).toBe(403)
     status.read.mockRejectedValue(new Error('down'))
     expect((await connect()).status).toBe(503)
+  })
+
+  it('applies the login check of the API, and its own room only (spec 0007, AC-2)', async () => {
+    session.verify.mockResolvedValue({ ok: false, code: 'invalid_token' })
+    expect((await connect()).status).toBe(401)
+    session.verify.mockResolvedValue({ ok: false, code: 'server_config' })
+    expect((await connect()).status).toBe(500)
+    session.verify.mockResolvedValue({ ok: true, userId: 'user_1', orgId: 'org_2', orgRole: 'org:member' })
+    expect((await connect()).status).toBe(403)
+    expect(status.read).not.toHaveBeenCalled()
   })
 
   it('closes every socket at once when the tenant is deleted', async () => {

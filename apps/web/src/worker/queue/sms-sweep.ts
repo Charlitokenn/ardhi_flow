@@ -83,9 +83,11 @@ async function pollReports(db: TenantDb, settings: LoadedSmsSettings): Promise<n
   return updates.length
 }
 
-async function sweepTenant(env: Env, orgId: string, ctx: ExecutionContext): Promise<void> {
-  const tenant = await getTenantDbForOrg(env, orgId, ctx)
+async function sweepTenant(env: Env, orgId: string): Promise<void> {
+  const tenant = await getTenantDbForOrg(env, orgId)
   if (!tenant.ok) {
+    // Retried by the queue.
+    if (tenant.reason === 'unavailable') throw new Error('Catalog unavailable')
     console.warn(`[sms-sweep] org ${orgId}: tenant unavailable (${tenant.reason})`)
     return
   }
@@ -148,10 +150,10 @@ async function sweepTenant(env: Env, orgId: string, ctx: ExecutionContext): Prom
   )
 }
 
-export async function handleSmsSweepQueue(batch: MessageBatch<SmsSweepMessage>, env: Env, ctx: ExecutionContext) {
+export async function handleSmsSweepQueue(batch: MessageBatch<SmsSweepMessage>, env: Env) {
   for (const message of batch.messages) {
     try {
-      await sweepTenant(env, message.body.orgId, ctx)
+      await sweepTenant(env, message.body.orgId)
       message.ack()
     } catch (err) {
       console.error(`[sms-sweep] org ${message.body.orgId}: ${err instanceof Error ? err.name : 'error'}`)
