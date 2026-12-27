@@ -9,6 +9,7 @@ import {Badge} from "@/components/reui/badge.tsx"
 import {CheckIcon, ChevronsUpDownIcon, LoaderIcon} from "lucide-react"
 import {cn} from "@/lib/utils.ts"
 import type {ReminderTiming} from "@/components/forms/messaging/message-template-form.tsx"
+import {ApiError} from "@/lib/api-error.ts"
 
 interface MessageTemplatePreviewProps {
     body: string
@@ -40,7 +41,7 @@ export function MessageTemplatePreview({body, reminderTiming}: MessageTemplatePr
         queryKey: ["contacts"],
         queryFn: async () => {
             const res = await api.api.contacts.$get()
-            if (!res.ok) throw new Error(`Failed to load contacts (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load contacts (${res.status})`, res.status)
             return res.json()
         },
         enabled: pickerOpen,

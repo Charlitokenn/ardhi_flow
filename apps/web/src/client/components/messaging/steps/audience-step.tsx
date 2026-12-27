@@ -12,6 +12,7 @@ import {Checkbox} from '@/components/ui/checkbox.tsx'
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover.tsx'
 import {Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList} from '@/components/ui/command.tsx'
 import {type ComposeCampaign, TIMING_LABELS} from '../compose-campaign'
+import {ApiError} from "@/lib/api-error.ts"
 
 interface AudienceStepProps {
     campaign: ComposeCampaign
@@ -38,7 +39,7 @@ export default function AudienceStep({campaign, setCampaign}: AudienceStepProps)
         queryKey: ['contacts'],
         queryFn: async () => {
             const res = await api.api.contacts.$get()
-            if (!res.ok) throw new Error(`Failed to load contacts (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load contacts (${res.status})`, res.status)
             return res.json()
         },
     })

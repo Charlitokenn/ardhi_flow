@@ -65,6 +65,9 @@ import {thousandSeparator} from "@/lib/utils"
 import type {ClientProjectPlot} from "@ardhiflow/shared-schema"
 import type {NewPlot} from "../../../../drizzle/tenant/schema.ts"
 import {AddPlotForm} from "@/components/forms/projects/add-plot-form.tsx"
+import {ApiError, toastError} from "@/lib/api-error.ts"
+import {BlockedButton} from "@/components-reusable/reusable-guarded-action.tsx"
+import {useAdminOnlyReason} from "@/lib/use-is-admin.ts"
 
 type Availability = "AVAILABLE" | "SOLD"
 
@@ -188,6 +191,15 @@ function DeletePlotPopover({
     container: HTMLDivElement | null
 }) {
     const [open, setOpen] = useState(false)
+    const adminOnly = useAdminOnlyReason()
+
+    if (adminOnly) {
+        return (
+            <BlockedButton reason={adminOnly} size="icon-sm" variant="ghost" aria-label={`Delete plot ${plotNumber}`}>
+                <Trash2Icon className="size-3.5 text-destructive"/>
+            </BlockedButton>
+        )
+    }
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
@@ -518,6 +530,7 @@ interface ProjectPlotsDataGridProps {
 }
 
 export function ProjectPlotsDataGrid({projectId, plots}: ProjectPlotsDataGridProps) {
+    const adminOnly = useAdminOnlyReason()
     const {getToken} = useAuth()
     const queryClient = useQueryClient()
     const api = apiClient(getToken)
@@ -560,8 +573,8 @@ export function ProjectPlotsDataGrid({projectId, plots}: ProjectPlotsDataGridPro
             setEditDraft(null)
             setShowSurveyedFields(false)
         },
-        onError: () => {
-            toast.error("Failed to update plot")
+        onError: (error) => {
+            toastError(error, "Failed to update plot")
         },
         onSettled: () => setSavingRowId(null),
     })
@@ -630,8 +643,8 @@ export function ProjectPlotsDataGrid({projectId, plots}: ProjectPlotsDataGridPro
                 invalidate()
                 toast.success("Plot deleted")
             },
-            onError: () => {
-                toast.error("Failed to delete plot")
+            onError: (error) => {
+                toastError(error, "Failed to delete plot")
             },
             onSettled: () => {
                 setDeletingRowIds((prev) => {
@@ -653,7 +666,7 @@ export function ProjectPlotsDataGrid({projectId, plots}: ProjectPlotsDataGridPro
             json: {rows: rows.map((row) => ({...row, projectId}))},
         })
         if (!res.ok) {
-            throw new Error(`Failed to import plots (${res.status})`)
+            throw new ApiError(`Failed to import plots (${res.status})`, res.status)
         }
         const summary = await res.json()
         if (summary.created > 0) {
@@ -863,9 +876,9 @@ export function ProjectPlotsDataGrid({projectId, plots}: ProjectPlotsDataGridPro
                 invalidate()
                 toast.success(`Deleted ${selectedIds.length} plot${selectedIds.length > 1 ? "s" : ""}`)
             })
-            .catch(() => {
+            .catch((error) => {
                 invalidate()
-                toast.error("Some plots could not be deleted")
+                toastError(error, "Some plots could not be deleted")
             })
             .finally(() => {
                 setDeletingRowIds((prev) => {
@@ -908,6 +921,7 @@ export function ProjectPlotsDataGrid({projectId, plots}: ProjectPlotsDataGridPro
                     table={table}
                     onExport={() => exportSelected("plots")}
                     onDelete={handleBulkDelete}
+                    deleteDisabledReason={adminOnly}
                     portalContainer={container}
                 />
                 <Card className="w-full gap-3 py-0 mt-4">

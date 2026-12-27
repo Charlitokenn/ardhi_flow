@@ -14,6 +14,7 @@ import {AddEditContactForm} from "@/components/forms/contacts/add-edit-contact-f
 import {Button} from "@/components/ui/button.tsx"
 import {FilesIcon, UserPlusIcon} from "lucide-react"
 import {ReusableSheet} from "@/components-reusable/reusable-sheet.tsx"
+import {ApiError} from "@/lib/api-error.ts";
 
 export const Route = createFileRoute('/_authed/_org/contacts/')({
     staticData: {
@@ -73,7 +74,7 @@ function RouteComponent() {
     const handleBulkImport = async (rows: NewContact[]): Promise<CsvImportSummary> => {
         const res = await api.api.contacts.bulk.$post({json: {rows}})
         if (!res.ok) {
-            throw new Error(`Failed to import contacts (${res.status})`)
+            throw new ApiError(`Failed to import contacts (${res.status})`, res.status)
         }
         const summary = await res.json()
         if (summary.created > 0) {

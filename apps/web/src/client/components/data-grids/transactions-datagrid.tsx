@@ -67,6 +67,9 @@ import {
 import {Skeleton} from "@/components/ui/skeleton.tsx";
 import {ReusableEmpty, SearchCardsIllustration,} from "@/components-reusable/reusable-empty.tsx";
 import {ArchiveIcon} from "@/assets/icons";
+import {ApiError, toastError} from "@/lib/api-error.ts";
+import {GuardedMenuItem} from "@/components-reusable/reusable-guarded-action.tsx";
+import {useAdminOnlyReason} from "@/lib/use-is-admin.ts";
 
 interface IPayment {
     id: string;
@@ -205,6 +208,8 @@ function ActionsCell({
     onDelete: (data: ITransaction) => void;
     disabled?: boolean;
 }) {
+    const adminOnly = useAdminOnlyReason();
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -231,13 +236,13 @@ function ActionsCell({
                     <EyeDashedIcon/> View
                 </DropdownMenuItem>
                 <DropdownMenuSeparator/>
-                <DropdownMenuItem
+                <GuardedMenuItem
                     variant="destructive"
-                    onClick={() => onDelete(row.original)}
-                    className="cursor-pointer"
-                >
-                    <Trash2Icon/> Delete
-                </DropdownMenuItem>
+                    disabledReason={adminOnly}
+                    icon={<Trash2Icon/>}
+                    label="Delete"
+                    onSelect={() => onDelete(row.original)}
+                />
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -248,6 +253,7 @@ const DELETE_ANIMATION_MS = 600;
 type TypeFilter = "all" | "income" | "expense";
 
 export function TransactionsDataGrid() {
+    const adminOnly = useAdminOnlyReason();
     const {getToken} = useAuth();
     const queryClient = useQueryClient();
     const api = apiClient(getToken);
@@ -285,7 +291,7 @@ export function TransactionsDataGrid() {
                             }
                         ).error
                         : null) ?? `Failed to load payments (${res.status})`;
-                throw new Error(message);
+                throw new ApiError(message, res.status);
             }
             return res.json();
         },
@@ -305,7 +311,7 @@ export function TransactionsDataGrid() {
                             }
                         ).error
                         : null) ?? `Failed to load expenses (${res.status})`;
-                throw new Error(message);
+                throw new ApiError(message, res.status);
             }
             return res.json();
         },
@@ -313,21 +319,13 @@ export function TransactionsDataGrid() {
 
     useEffect(() => {
         if (paymentsQuery.isError) {
-            toast.error(
-                paymentsQuery.error instanceof Error
-                    ? paymentsQuery.error.message
-                    : "Failed to load payments",
-            );
+            toastError(paymentsQuery.error);
         }
     }, [paymentsQuery.isError, paymentsQuery.error]);
 
     useEffect(() => {
         if (expensesQuery.isError) {
-            toast.error(
-                expensesQuery.error instanceof Error
-                    ? expensesQuery.error.message
-                    : "Failed to load expenses",
-            );
+            toastError(expensesQuery.error);
         }
     }, [expensesQuery.isError, expensesQuery.error]);
 
@@ -652,13 +650,13 @@ export function TransactionsDataGrid() {
                     toast.success(`Deleted ${title}`);
                 }, DELETE_ANIMATION_MS);
             },
-            () => {
+            (error) => {
                 setDeletingIds((prev) => {
                     const next = new Set(prev);
                     next.delete(id);
                     return next;
                 });
-                toast.error(`Failed to delete ${title}`);
+                toastError(error, `Failed to delete ${title}`);
             },
         );
     };
@@ -688,14 +686,14 @@ export function TransactionsDataGrid() {
                 });
                 toast.success(`Deleted ${selectedIds.length} transaction(s)`);
             })
-            .catch(() => {
+            .catch((error) => {
                 invalidateQueries();
                 setDeletingIds((prev) => {
                     const next = new Set(prev);
                     selectedIds.forEach((id) => next.delete(id));
                     return next;
                 });
-                toast.error("Some transactions could not be deleted");
+                toastError(error, "Some transactions could not be deleted");
             });
     };
 
@@ -801,6 +799,7 @@ export function TransactionsDataGrid() {
                     table={table}
                     onExport={() => exportSelected("transactions")}
                     onDelete={handleBulkDelete}
+                    deleteDisabledReason={adminOnly}
                 />
                 <Card className="w-full gap-3 py-0 mt-4">
                     <CardHeader className="flex items-center justify-between px-3.5 py-2">

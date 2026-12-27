@@ -1,4 +1,4 @@
-import {StrictMode, useEffect, useRef} from 'react'
+import {StrictMode, useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import './index.css'
 import {ClerkProvider, useAuth} from '@clerk/react'
@@ -10,6 +10,8 @@ import {TooltipProvider} from "@/components/ui/tooltip.tsx";
 import {Toaster} from "sonner";
 import {setActiveOrgId} from "@/lib/org-query-key.ts";
 import Loader from "@/components/loader.tsx";
+import {setApiHandlers} from "@/lib/api.ts";
+import {SessionProblemScreen} from "@/components/session-problem-screen.tsx";
 
 const CLERK_PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
 
@@ -21,7 +23,18 @@ function InnerApp() {
     const auth = useAuth()
     const wasSignedIn = useRef(false)
     const lastOrgId = useRef(auth.orgId)
+    const [hasSessionProblem, setHasSessionProblem] = useState(false)
     setActiveOrgId(auth.orgId)
+
+    useEffect(() => {
+        setApiHandlers({
+            onSessionProblem: () => setHasSessionProblem(true),
+            // The layout then shows the workspace screen (spec 0006).
+            onWorkspaceUnavailable: () => {
+                void queryClient.invalidateQueries({queryKey: ['workspace-status', auth.orgId]})
+            },
+        })
+    }, [auth.orgId])
 
     // beforeLoad guards (see routes/_authed/route.tsx) only rerun on
     // navigation, not just because the `context` prop below changed. Without
@@ -58,6 +71,8 @@ function InnerApp() {
             </div>
         )
     }
+
+    if (hasSessionProblem && auth.isSignedIn) return <SessionProblemScreen/>
 
     return (
         <RouterProvider

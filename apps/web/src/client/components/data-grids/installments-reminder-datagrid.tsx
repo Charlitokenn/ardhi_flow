@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from "react";
+import {useEffect, useId, useMemo, useState} from "react";
 import {useAuth} from "@clerk/react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {apiClient} from "@/lib/api.ts";
@@ -17,7 +17,6 @@ import {DataGridScrollArea} from "@/components/reui/data-grid/data-grid-scroll-a
 import {DataGridTableRowSelect, DataGridTableRowSelectAll,} from "@/components/reui/data-grid/data-grid-table.tsx";
 import {DataGridColumnVisibility} from "@/components/reui/data-grid/data-grid-column-visibility";
 import {type ColumnDef, type RowSelectionState, type SortingState, useTable,} from "@tanstack/react-table";
-import {toast} from "sonner";
 import {Button} from "@/components/ui/button.tsx";
 import {Card, CardAction, CardContent, CardHeader,} from "@/components/ui/card.tsx";
 import {Checkbox} from "@/components/ui/checkbox.tsx";
@@ -52,6 +51,8 @@ import {ReusableEventsCalendar} from "@/components-reusable/reusable-event-calen
 import type {CalendarEvent, EventCalendarOccurrence,} from "@/components/reui/event-calendar/event-calendar-types";
 import {ScrollArea} from "@/components/ui/scroll-area.tsx";
 import {addDays, startOfDay} from "date-fns";
+import {ApiError, toastError} from "@/lib/api-error.ts";
+import {useIsAdmin} from "@/lib/use-is-admin.ts";
 // ---------------------------------------------------------------------------
 // Row shape — matches GET /api/installments (src/worker/routes/installments.ts)
 // ---------------------------------------------------------------------------
@@ -375,13 +376,20 @@ function commentAuthorLabel(comment: IInstallmentComment): string {
 function CommentActionsPopover({
                                    onEdit,
                                    onDeleteClick,
+                                   disabledReason,
                                }: {
     onEdit: () => void;
     onDeleteClick: () => void;
+    /** Why this person may not change the comment, or null when they may. */
+    disabledReason: string | null;
 }) {
+    const reasonId = useId();
+    const blocked = disabledReason
+        ? {"aria-disabled": true, "aria-describedby": reasonId}
+        : {};
     const [open, setOpen] = useState(false);
     const itemClassName =
-        "group/dropdown-menu-item relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-left text-xs/relaxed outline-hidden select-none hover:bg-accent hover:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
+        "group/dropdown-menu-item relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-left text-xs/relaxed outline-hidden select-none hover:bg-accent hover:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
@@ -399,7 +407,9 @@ function CommentActionsPopover({
                 <button
                     type="button"
                     className={itemClassName}
+                    {...blocked}
                     onClick={() => {
+                        if (disabledReason) return;
                         setOpen(false);
                         onEdit();
                     }}
@@ -413,7 +423,9 @@ function CommentActionsPopover({
                         itemClassName,
                         "text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20 [&_svg]:text-destructive",
                     )}
+                    {...blocked}
                     onClick={() => {
+                        if (disabledReason) return;
                         setOpen(false);
                         onDeleteClick();
                     }}
@@ -421,6 +433,11 @@ function CommentActionsPopover({
                     <Trash2Icon/>
                     Delete Comment
                 </button>
+                {disabledReason && (
+                    <p id={reasonId} className="px-2 py-1 text-xs text-muted-foreground">
+                        {disabledReason}
+                    </p>
+                )}
             </PopoverContent>
         </Popover>
     );
@@ -463,6 +480,10 @@ function CommentCard({
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const author = commentAuthorLabel(comment);
     const isUserComment = comment.eventType === "FOLLOWUP_COMMENT";
+    const {userId} = useAuth();
+    const isAdmin = useIsAdmin();
+    // The API applies the same rule (routes/installments.ts).
+    const canChange = isAdmin || (comment.createdBy !== null && comment.createdBy === userId);
 
     return (
         <Frame spacing="sm" className="w-full">
@@ -487,6 +508,7 @@ function CommentCard({
                             setIsEditing(true);
                         }}
                         onDeleteClick={() => setConfirmingDelete(true)}
+                        disabledReason={canChange ? null : "Only the author or an admin can change this comment"}
                     />
                 )}
             </FrameHeader>
@@ -802,7 +824,7 @@ export function InstallmentsReminderDataGrid() {
             queryClient.invalidateQueries({queryKey: ["installments"]});
         },
         onError: (err) => {
-            toast.error(err instanceof Error ? err.message : "Failed to add comment");
+            toastError(err);
         },
     });
 
@@ -874,9 +896,7 @@ export function InstallmentsReminderDataGrid() {
             queryClient.invalidateQueries({queryKey: ["installments"]});
         },
         onError: (err) => {
-            toast.error(
-                err instanceof Error ? err.message : "Failed to update comment",
-            );
+            toastError(err);
         },
     });
 
@@ -931,9 +951,7 @@ export function InstallmentsReminderDataGrid() {
             queryClient.invalidateQueries({queryKey: ["installments"]});
         },
         onError: (err) => {
-            toast.error(
-                err instanceof Error ? err.message : "Failed to delete comment",
-            );
+            toastError(err);
         },
     });
 
@@ -962,7 +980,7 @@ export function InstallmentsReminderDataGrid() {
                             }
                         ).error
                         : null) ?? `Failed to load installments (${res.status})`;
-                throw new Error(message);
+                throw new ApiError(message, res.status);
             }
             return res.json();
         },
@@ -970,11 +988,7 @@ export function InstallmentsReminderDataGrid() {
 
     useEffect(() => {
         if (installmentsQuery.isError) {
-            toast.error(
-                installmentsQuery.error instanceof Error
-                    ? installmentsQuery.error.message
-                    : "Failed to load installments",
-            );
+            toastError(installmentsQuery.error);
         }
     }, [installmentsQuery.isError, installmentsQuery.error]);
 
@@ -1800,7 +1814,7 @@ export function InstallmentsRecoveryCalendar() {
                     (body && typeof body === "object" && "error" in body
                         ? (body as { error?: string }).error
                         : null) ?? `Failed to load installments (${res.status})`;
-                throw new Error(message);
+                throw new ApiError(message, res.status);
             }
             return res.json();
         },

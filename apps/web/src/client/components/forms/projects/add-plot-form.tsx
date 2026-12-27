@@ -3,6 +3,7 @@ import {useId, useState} from "react"
 import {useAuth} from "@clerk/react"
 import {useMutation, useQueryClient} from "@tanstack/react-query"
 import {toast} from "sonner"
+import {toastError} from "@/lib/api-error.ts"
 import {z} from "zod"
 import {apiClient} from "@/lib/api.ts"
 import {Button} from "@/components/ui/button.tsx"
@@ -109,9 +110,10 @@ export function AddPlotForm({projectId, open, onOpenChange, onSuccess}: AddPlotF
             const created = results.filter((r) => r.status === "fulfilled").length
             const failed = results.length - created
             const failedLines = validLines.filter((_, index) => results[index].status === "rejected")
-            return {created, failed, failedLines}
+            const firstError: unknown = results.find((r) => r.status === "rejected")?.reason
+            return {created, failed, failedLines, firstError}
         },
-        onSuccess: ({created, failed, failedLines}) => {
+        onSuccess: ({created, failed, failedLines, firstError}) => {
             if (created > 0) {
                 queryClient.invalidateQueries({queryKey: ["project-statement-data", projectId]})
                 queryClient.invalidateQueries({queryKey: ["projects"]})
@@ -126,12 +128,12 @@ export function AddPlotForm({projectId, open, onOpenChange, onSuccess}: AddPlotF
                 setLines(failedLines)
                 onSuccess?.()
             } else {
-                toast.error("Failed to add plot(s)")
+                toastError(firstError, "Failed to add plot(s)")
                 setLines(failedLines)
             }
         },
-        onError: () => {
-            toast.error("Failed to add plot(s)")
+        onError: (error) => {
+            toastError(error, "Failed to add plot(s)")
         },
     })
 

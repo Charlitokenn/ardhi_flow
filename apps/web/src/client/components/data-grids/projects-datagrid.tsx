@@ -50,6 +50,9 @@ import {AddEditProjectsForm, type ProjectRecord} from "@/components/forms/projec
 import {ProjectsView} from "@/components/views/projects-view.tsx";
 import type {ClientProject} from "@ardhiflow/shared-schema";
 import {TabsScrollSwitchSkeleton} from "@/components/custom-tabs-vertical.tsx";
+import {ApiError, toastError} from "@/lib/api-error.ts";
+import {GuardedMenuItem} from "@/components-reusable/reusable-guarded-action.tsx";
+import {useAdminOnlyReason} from "@/lib/use-is-admin.ts";
 
 interface IPlot {
     id: string;
@@ -140,6 +143,8 @@ function ActionsCell({
     onDelete: (data: IProject) => void;
     disabled?: boolean;
 }) {
+    const adminOnly = useAdminOnlyReason();
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -166,13 +171,13 @@ function ActionsCell({
                     <EyeDashedIcon/> View
                 </DropdownMenuItem>
                 <DropdownMenuSeparator/>
-                <DropdownMenuItem
+                <GuardedMenuItem
                     variant="destructive"
-                    onClick={() => onDelete(row.original)}
-                    className="cursor-pointer"
-                >
-                    <Trash2Icon/> Delete
-                </DropdownMenuItem>
+                    disabledReason={adminOnly}
+                    icon={<Trash2Icon/>}
+                    label="Delete"
+                    onSelect={() => onDelete(row.original)}
+                />
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -192,7 +197,7 @@ function ViewSheetContent({viewingRowId}: { viewingRowId: string }) {
         queryKey: ["project-statement-data", viewingRowId],
         queryFn: async () => {
             const res = await api.api.projects[":id"]["statement-data"].$get({param: {id: viewingRowId}});
-            if (!res.ok) throw new Error(`Failed to load project details (${res.status})`);
+            if (!res.ok) throw new ApiError(`Failed to load project details (${res.status})`, res.status);
             return res.json() as Promise<ClientProject>;
         },
     });
@@ -218,6 +223,7 @@ function ViewSheetContent({viewingRowId}: { viewingRowId: string }) {
 }
 
 export function ProjectsDataGrid() {
+    const adminOnly = useAdminOnlyReason();
     const {getToken} = useAuth();
     const queryClient = useQueryClient();
     const api = apiClient(getToken);
@@ -255,7 +261,7 @@ export function ProjectsDataGrid() {
                             }
                         ).error
                         : null) ?? `Failed to load projects (${res.status})`;
-                throw new Error(message);
+                throw new ApiError(message, res.status);
             }
             return res.json();
         },
@@ -263,11 +269,7 @@ export function ProjectsDataGrid() {
 
     useEffect(() => {
         if (projectsQuery.isError) {
-            toast.error(
-                projectsQuery.error instanceof Error
-                    ? projectsQuery.error.message
-                    : "Failed to load projects",
-            );
+            toastError(projectsQuery.error);
         }
     }, [projectsQuery.isError, projectsQuery.error]);
 
@@ -516,13 +518,13 @@ export function ProjectsDataGrid() {
                     toast.success(`Deleted ${projectName}`);
                 }, DELETE_ANIMATION_MS);
             },
-            onError: () => {
+            onError: (error) => {
                 setDeletingIds((prev) => {
                     const next = new Set(prev);
                     next.delete(id);
                     return next;
                 });
-                toast.error(`Failed to delete ${projectName}`);
+                toastError(error, `Failed to delete ${projectName}`);
             },
         });
     };
@@ -548,14 +550,14 @@ export function ProjectsDataGrid() {
                 });
                 toast.success(`Deleted ${selectedIds.length} project(s)`);
             })
-            .catch(() => {
+            .catch((error) => {
                 queryClient.invalidateQueries({queryKey: ["projects"]});
                 setDeletingIds((prev) => {
                     const next = new Set(prev);
                     selectedIds.forEach((id) => next.delete(id));
                     return next;
                 });
-                toast.error("Some projects could not be deleted");
+                toastError(error, "Some projects could not be deleted");
             });
     };
 
@@ -605,6 +607,7 @@ export function ProjectsDataGrid() {
                     table={table}
                     onExport={() => exportSelected("projects")}
                     onDelete={handleBulkDelete}
+                    deleteDisabledReason={adminOnly}
                 />
                 <Card className="w-full gap-3 py-0 mt-4">
                     <CardHeader className="flex items-center justify-between px-3.5 py-2">

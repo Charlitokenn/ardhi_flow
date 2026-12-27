@@ -11,6 +11,7 @@ import {InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput} from "@/
 import {Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSet} from "@/components/ui/field.tsx"
 import {Skeleton} from "@/components/ui/skeleton.tsx"
 import {useSmsSettings} from "@/lib/use-sms-settings.ts"
+import {useIsAdmin} from "@/lib/use-is-admin.ts"
 
 // Reads `message` (or `error`) from an API error body, the shape every SMS
 // endpoint uses: { error: <code>, message: <text> }.
@@ -55,8 +56,8 @@ function CopyField({id, label, value}: { id: string; label: string; value: strin
 // everyone else only sees whether SMS is set up, the sender ID and the balance.
 // The API token is never sent back to the browser, only its last 4 characters.
 export function SmsSettingsForm() {
-    const {getToken, has} = useAuth()
-    const isAdmin = has?.({role: "org:admin"}) ?? false
+    const {getToken} = useAuth()
+    const isAdmin = useIsAdmin()
     const queryClient = useQueryClient()
     const posthog = usePostHog()
     const api = apiClient(getToken)

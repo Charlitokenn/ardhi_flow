@@ -16,6 +16,8 @@ import Loader from "@/components/loader.tsx"
 import {appConfig} from "@/constants"
 import {apiClient} from "@/lib/api.ts"
 import {useWorkspaceStatus, workspaceStatusQuery} from "@/lib/workspace-status.ts"
+import {ApiError, isAlreadyShown} from "@/lib/api-error.ts"
+import {useIsAdmin} from "@/lib/use-is-admin.ts"
 
 // How long to wait for Clerk's message before starting the setup from here.
 const START_AFTER_MS = 10_000
@@ -51,8 +53,8 @@ const formatTime = (iso: string) =>
  * the layout that renders it takes over once the answer is `ready`.
  */
 export function WorkspaceStatusScreen() {
-    const {getToken, orgId, has} = useAuth()
-    const isAdmin = has?.({role: "org:admin"}) ?? false
+    const {getToken, orgId} = useAuth()
+    const isAdmin = useIsAdmin()
     const queryClient = useQueryClient()
     const posthog = usePostHog()
     const status = useWorkspaceStatus()
@@ -63,7 +65,7 @@ export function WorkspaceStatusScreen() {
     const start = useMutation({
         mutationFn: async (forOrgId: string) => {
             const res = await apiClient(getToken).api["workspace-status"].start.$post()
-            if (!res.ok) throw new Error(`Failed to start the setup (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to start the setup (${res.status})`, res.status)
             queryClient.setQueryData(workspaceStatusQuery(getToken, forOrgId).queryKey, await res.json())
         },
     })
@@ -75,7 +77,7 @@ export function WorkspaceStatusScreen() {
             // 409 and 429 mean this screen is out of date, and the refresh below
             // brings the reason. Anything else is a real failure.
             if (!res.ok && res.status !== 409 && res.status !== 429) {
-                throw new Error(`Failed to try again (${res.status})`)
+                throw new ApiError(`Failed to try again (${res.status})`, res.status)
             }
             return res.ok
         },
@@ -95,10 +97,12 @@ export function WorkspaceStatusScreen() {
 
     const content = () => {
         if (status.isError || start.isError) {
+            const failure = status.error ?? start.error
+            const isUnavailable = isAlreadyShown(failure) && failure.code === "tenant_unavailable"
             return (
                 <Message
                     media={<CircleAlertIcon className="size-8 text-muted-foreground"/>}
-                    title="We could not check your workspace"
+                    title={isUnavailable ? failure.message : "We could not check your workspace"}
                     action={
                         <Button
                             onClick={() => {
@@ -109,11 +113,11 @@ export function WorkspaceStatusScreen() {
                             }}
                             disabled={status.isFetching}
                         >
-                            Check again
+                            {isUnavailable ? "Try again" : "Check again"}
                         </Button>
                     }
                 >
-                    Check your internet connection and try again.
+                    {!isUnavailable && "Check your internet connection and try again."}
                 </Message>
             )
         }

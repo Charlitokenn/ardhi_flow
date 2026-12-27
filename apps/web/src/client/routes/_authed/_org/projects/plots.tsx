@@ -7,6 +7,7 @@ import { apiClient } from '@/lib/api.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { usePostHog } from 'posthog-js/react'
+import {ApiError} from "@/lib/api-error.ts"
 
 export const Route = createFileRoute('/_authed/_org/projects/plots')({
     staticData: {
@@ -24,7 +25,7 @@ function PlotsPage() {
         queryKey: ['plots'],
         queryFn: async () => {
             const res = await api.api.plots.$get()
-            if (!res.ok) throw new Error('Failed to load plots')
+            if (!res.ok) throw new ApiError('Failed to load plots', res.status)
             return res.json()
         },
     })

@@ -68,6 +68,9 @@ import {Skeleton} from "@/components/ui/skeleton.tsx"
 import {ReusableEmpty, SearchCardsIllustration,} from "@/components-reusable/reusable-empty.tsx"
 import {ArchiveIcon} from "@/assets/icons"
 import {NewContractSheet} from "@/components/forms/sales/new-contract-sheet.tsx"
+import {ApiError, toastError} from "@/lib/api-error.ts"
+import {GuardedMenuItem} from "@/components-reusable/reusable-guarded-action.tsx"
+import {useAdminOnlyReason} from "@/lib/use-is-admin.ts"
 
 interface IContractPlot {
     id: string
@@ -191,6 +194,8 @@ function ActionsCell({
     onDelete: (data: IContract) => void
     disabled?: boolean
 }) {
+    const adminOnly = useAdminOnlyReason()
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -199,20 +204,23 @@ function ActionsCell({
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="left" align="start">
-                <DropdownMenuItem onClick={() => onEdit(row.original)} className="cursor-pointer">
-                    <SquarePenIcon/> Edit
-                </DropdownMenuItem>
+                <GuardedMenuItem
+                    disabledReason={adminOnly}
+                    icon={<SquarePenIcon/>}
+                    label="Edit"
+                    onSelect={() => onEdit(row.original)}
+                />
                 <DropdownMenuItem onClick={() => onView(row.original)} className="cursor-pointer">
                     <EyeDashedIcon/> View
                 </DropdownMenuItem>
                 <DropdownMenuSeparator/>
-                <DropdownMenuItem
+                <GuardedMenuItem
                     variant="destructive"
-                    onClick={() => onDelete(row.original)}
-                    className="cursor-pointer"
-                >
-                    <Trash2Icon/> Delete
-                </DropdownMenuItem>
+                    disabledReason={adminOnly}
+                    icon={<Trash2Icon/>}
+                    label="Delete"
+                    onSelect={() => onDelete(row.original)}
+                />
             </DropdownMenuContent>
         </DropdownMenu>
     )
@@ -221,6 +229,7 @@ function ActionsCell({
 const DELETE_ANIMATION_MS = 600
 
 export function ContractsDataGrid() {
+    const adminOnly = useAdminOnlyReason()
     const {getToken} = useAuth()
     const queryClient = useQueryClient()
     const api = apiClient(getToken)
@@ -250,7 +259,7 @@ export function ContractsDataGrid() {
                         error?: string
                     }).error : null)
                     ?? `Failed to load contracts (${res.status})`
-                throw new Error(message)
+                throw new ApiError(message, res.status)
             }
             return res.json()
         },
@@ -258,7 +267,7 @@ export function ContractsDataGrid() {
 
     useEffect(() => {
         if (contractsQuery.isError) {
-            toast.error(contractsQuery.error instanceof Error ? contractsQuery.error.message : "Failed to load contracts")
+            toastError(contractsQuery.error)
         }
     }, [contractsQuery.isError, contractsQuery.error])
 
@@ -530,7 +539,7 @@ export function ContractsDataGrid() {
                     next.delete(id)
                     return next
                 })
-                toast.error(`Failed to delete contract for ${label}`, {description: error.message})
+                toastError(error, `Failed to delete contract for ${label}`, {description: error.message})
             },
         })
     }
@@ -554,14 +563,14 @@ export function ContractsDataGrid() {
                 return next
             })
             toast.success(`Deleted ${selectedIds.length} contract(s)`)
-        }).catch(() => {
+        }).catch((error) => {
             queryClient.invalidateQueries({queryKey: ["contracts"]})
             setDeletingIds((prev) => {
                 const next = new Set(prev)
                 selectedIds.forEach((id) => next.delete(id))
                 return next
             })
-            toast.error("Some contracts could not be deleted")
+            toastError(error, "Some contracts could not be deleted")
         })
     }
 
@@ -603,7 +612,7 @@ export function ContractsDataGrid() {
                     )
                 }
             >
-                <TableActionBar table={table} onExport={() => exportSelected("contracts")} onDelete={handleBulkDelete}/>
+                <TableActionBar table={table} onExport={() => exportSelected("contracts")} onDelete={handleBulkDelete} deleteDisabledReason={adminOnly}/>
                 <Card className="w-full gap-3 py-0 mt-4">
                     <CardHeader className="flex items-center justify-between px-3.5 py-2">
                         <div className="flex items-center gap-2.5">

@@ -12,6 +12,7 @@ import {Skeleton} from "@/components/ui/skeleton.tsx"
 import {Avatar, AvatarFallback, AvatarImage} from "@/components/ui/avatar.tsx"
 import {ColorPicker} from "@/components/ui/color-picker.tsx"
 import {ColorSwatchIcon} from "@/assets/icons";
+import {ApiError, toastError} from "@/lib/api-error.ts";
 
 const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/
 const DEFAULT_BRAND_COLOR = "#0F6B3D" // Default brand color matching seed data
@@ -66,7 +67,7 @@ export function BrandingSettingsForm() {
         queryKey: ["company-settings"],
         queryFn: async () => {
             const res = await api.api["company-settings"].$get()
-            if (!res.ok) throw new Error(`Failed to load branding settings (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load branding settings (${res.status})`, res.status)
             return res.json()
         },
     })
@@ -112,7 +113,7 @@ export function BrandingSettingsForm() {
             });
         },
         onError: (error) => {
-            toast.error(error instanceof Error ? error.message : "Failed to save branding settings")
+            toastError(error)
         },
     })
 

@@ -1,15 +1,14 @@
-import {useAuth} from "@clerk/react"
 import {TriangleAlertIcon} from "lucide-react"
 import {useSmsSettings} from "@/lib/use-sms-settings.ts"
 import {Button} from "@/components/ui/button.tsx"
 import {openOrganizationSettings} from "@/lib/organization-settings-events.ts"
+import {useIsAdmin} from "@/lib/use-is-admin.ts"
 
 // Shown at the top of the compose flow until the organization connects its
 // own NextSMS account (docs/specs/0004-sms-send-flow AC-3). Admins get a
 // button straight to the SMS settings page; everyone else is told to ask one.
 export function SmsNotConfiguredNotice() {
-    const {has} = useAuth()
-    const isAdmin = has?.({role: "org:admin"}) ?? false
+    const isAdmin = useIsAdmin()
     const settingsQuery = useSmsSettings()
 
     if (settingsQuery.data?.configured !== false) return null

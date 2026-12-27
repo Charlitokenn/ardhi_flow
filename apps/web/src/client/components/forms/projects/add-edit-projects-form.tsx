@@ -14,6 +14,7 @@ import {PhoneInput} from "@/components/reui/phone-input.tsx"
 import {Field, FieldContent, FieldError, FieldGroup, FieldLabel, FieldSet,} from "@/components/ui/field.tsx"
 import {Stepper, StepperContent, StepperPanel,} from "@/components/reui/stepper.tsx"
 import {UserCheckIcon} from "@/assets/icons"
+import {toastError} from "@/lib/api-error.ts"
 
 export interface ProjectRecord {
     id: string
@@ -320,7 +321,7 @@ export function AddEditProjectsForm({
             }
         },
         onError: (error) => {
-            toast.error(error instanceof Error ? error.message : "Failed to create project")
+            toastError(error)
         },
     })
 
@@ -349,7 +350,7 @@ export function AddEditProjectsForm({
             setOpen(false)
         },
         onError: (error) => {
-            toast.error(error instanceof Error ? error.message : "Failed to update project")
+            toastError(error)
         },
     })
 

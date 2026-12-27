@@ -7,6 +7,7 @@ import {apiClient} from '@/lib/api.ts'
 import {ChevronDownIcon} from 'lucide-react'
 import {SMS_CAMPAIGN_TYPES, type SmsCampaignType} from '@ardhiflow/shared-schema'
 import {SMS_TYPE_LABELS} from '../compose-campaign'
+import {ApiError} from "@/lib/api-error.ts"
 
 interface ContentStepProps {
     campaign: any
@@ -38,7 +39,7 @@ export default function ContentStep({campaign, setCampaign}: ContentStepProps) {
         queryKey: ['message-templates'],
         queryFn: async () => {
             const res = await api.api['message-templates'].$get()
-            if (!res.ok) throw new Error(`Failed to load templates (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load templates (${res.status})`, res.status)
             return res.json() as Promise<MessageTemplateSummary[]>
         },
     })

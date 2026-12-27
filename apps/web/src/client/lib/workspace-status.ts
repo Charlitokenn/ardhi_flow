@@ -1,8 +1,7 @@
 import {useAuth} from "@clerk/react"
 import {queryOptions, useQuery} from "@tanstack/react-query"
-import {apiClient} from "@/lib/api.ts"
-
-export type GetToken = () => Promise<string | null>
+import {apiClient, type GetToken} from "@/lib/api.ts"
+import {ApiError} from "@/lib/api-error.ts"
 
 const FAST_POLL_MS = 2_000
 const SLOW_POLL_MS = 10_000
@@ -18,7 +17,7 @@ export function workspaceStatusQuery(getToken: GetToken, orgId: string) {
         queryKey: ["workspace-status", orgId],
         queryFn: async () => {
             const res = await apiClient(getToken).api["workspace-status"].$get()
-            if (!res.ok) throw new Error(`Failed to check the workspace (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to check the workspace (${res.status})`, res.status)
             return res.json()
         },
         // Once ready, the answer is kept for this organization for the session.

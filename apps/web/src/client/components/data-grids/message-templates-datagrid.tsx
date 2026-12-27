@@ -51,6 +51,8 @@ import {apiClient} from "@/lib/api.ts"
 import {CopyIcon, EyeIcon, MoreHorizontalIcon, SquarePenIcon, Trash2Icon} from "lucide-react"
 import {Skeleton} from "@/components/ui/skeleton.tsx";
 import ReusableTooltip from "@/components-reusable/reusable-tooltip.tsx";
+import {ApiError, toastError} from "@/lib/api-error.ts";
+import {useIsAdmin} from "@/lib/use-is-admin.ts"
 
 type MessageTemplateRow = MessageTemplateFormValues & {
     id: string
@@ -75,8 +77,8 @@ const TIMING_LABELS: Record<string, string> = {
 }
 
 export function MessageTemplatesDataGrid() {
-    const {getToken, has} = useAuth()
-    const isAdmin = has?.({role: "org:admin"}) ?? false
+    const {getToken} = useAuth()
+    const isAdmin = useIsAdmin()
     const api = apiClient(getToken)
     const queryClient = useQueryClient()
 
@@ -90,7 +92,7 @@ export function MessageTemplatesDataGrid() {
         queryKey: ["message-templates"],
         queryFn: async () => {
             const res = await api.api["message-templates"].$get()
-            if (!res.ok) throw new Error(`Failed to load templates (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load templates (${res.status})`, res.status)
             return res.json() as Promise<MessageTemplateRow[]>
         },
     })
@@ -102,7 +104,7 @@ export function MessageTemplatesDataGrid() {
             return res.json()
         },
         onSuccess: () => queryClient.invalidateQueries({queryKey: ["message-templates"]}),
-        onError: () => toast.error("Failed to update template"),
+        onError: (error) => toastError(error, "Failed to update template"),
     })
 
     const duplicateMutation = useMutation({
@@ -115,7 +117,7 @@ export function MessageTemplatesDataGrid() {
             queryClient.invalidateQueries({queryKey: ["message-templates"]})
             toast.success("Template duplicated — customize the copy")
         },
-        onError: () => toast.error("Failed to duplicate template"),
+        onError: (error) => toastError(error, "Failed to duplicate template"),
     })
 
     const deleteMutation = useMutation({
@@ -129,7 +131,7 @@ export function MessageTemplatesDataGrid() {
             toast.success("Template deleted")
             setDeletingTemplate(null)
         },
-        onError: () => toast.error("Failed to delete template"),
+        onError: (error) => toastError(error, "Failed to delete template"),
     })
 
     const rows = templatesQuery.data ?? []

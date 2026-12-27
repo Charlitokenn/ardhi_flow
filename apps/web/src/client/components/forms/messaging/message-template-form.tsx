@@ -10,6 +10,7 @@ import {Field, FieldContent, FieldError, FieldGroup, FieldLabel} from "@/compone
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select.tsx"
 import {useSheetControl} from "@/components-reusable/reusable-sheet.tsx"
 import {MessageTemplatePreview} from "@/components/messaging/message-template-preview.tsx"
+import {toastError} from "@/lib/api-error.ts"
 
 type Category = "PAYMENT_REMINDER" | "OVERDUE_NOTICE" | "FULLY_PAID_THANKYOU" | "MARKETING" | "GENERAL" | "CUSTOM"
 export type ReminderTiming = "UPCOMING" | "DUE_TODAY" | "PAST_DUE"
@@ -94,7 +95,7 @@ export function MessageTemplateForm({mode, template}: MessageTemplateFormProps) 
             toast.success(mode === "create" ? "Template created" : "Template updated")
             sheetControl?.close()
         },
-        onError: (error: Error) => toast.error(error.message),
+        onError: (error) => toastError(error),
     })
 
     const handleSubmit = (e: React.FormEvent) => {

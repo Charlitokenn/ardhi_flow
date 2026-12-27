@@ -20,6 +20,7 @@ import {OnlineUsers} from "@/components/presence/online-users.tsx";
 import {WorkspaceStatusScreen} from "@/components/workspace-status-screen.tsx";
 import {useWorkspaceStatus, WorkspaceNotReadyError, workspaceStatusQuery} from "@/lib/workspace-status.ts";
 import Loader from "@/components/loader.tsx";
+import {ApiError} from "@/lib/api-error.ts";
 
 export const Route = createFileRoute('/_authed/_org')({
     // Runs before this layout's loader and every page loader below it, and
@@ -54,7 +55,7 @@ export const Route = createFileRoute('/_authed/_org')({
             queryKey: ['company-settings'],
             queryFn: async () => {
                 const res = await api.api['company-settings'].$get()
-                if (!res.ok) throw new Error(`Failed to load company settings (${res.status})`)
+                if (!res.ok) throw new ApiError(`Failed to load company settings (${res.status})`, res.status)
                 return res.json()
             },
         })

@@ -58,6 +58,7 @@ import {
     SquarePenIcon,
     Trash2Icon,
 } from "lucide-react"
+import {ApiError, toastError} from "@/lib/api-error.ts"
 
 interface CampaignRow {
     id: string
@@ -161,7 +162,7 @@ export function CampaignsDataGrid({onCreateNew, onOpenDraft}: CampaignsDataGridP
             queryClient.invalidateQueries({queryKey: ["campaigns"]})
             toast.success("Draft deleted")
         },
-        onError: (error) => toast.error(error.message),
+        onError: (error) => toastError(error),
         onSettled: () => setDeleteCandidate(null),
     })
 
@@ -196,7 +197,7 @@ export function CampaignsDataGrid({onCreateNew, onOpenDraft}: CampaignsDataGridP
         queryKey: ["campaigns"],
         queryFn: async () => {
             const res = await api.api.campaigns.$get()
-            if (!res.ok) throw new Error(`Failed to load campaigns (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load campaigns (${res.status})`, res.status)
             return res.json() as Promise<CampaignRow[]>
         },
     })

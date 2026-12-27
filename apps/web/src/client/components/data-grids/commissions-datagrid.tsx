@@ -10,7 +10,6 @@ import {useEffect, useMemo, useState} from "react"
 import {useAuth} from "@clerk/react"
 import {useQuery} from "@tanstack/react-query"
 import {apiClient} from "@/lib/api.ts"
-import {toast} from "sonner"
 import {Badge} from "@/components/reui/badge.tsx"
 import {
     DataGrid,
@@ -55,6 +54,7 @@ import {useTableCSVExport} from "../../../../../../packages/api-client"
 import {type ExportColumn} from "@/lib/export-csv.ts"
 import {ReusableEmpty} from "@/components-reusable/reusable-empty.tsx"
 import {WalletIcon} from "@/assets/icons"
+import {ApiError, toastError} from "@/lib/api-error.ts"
 
 // Columns for the "download selected" CSV export in the action bar — mirrors
 // what's actually shown in the grid (top-level contract fields only, not
@@ -433,7 +433,7 @@ export function CommissionsDataGrid() {
                     (body && typeof body === "object" && "error" in body
                         ? (body as { error?: string }).error
                         : null) ?? `Failed to load commissions (${res.status})`
-                throw new Error(message)
+                throw new ApiError(message, res.status)
             }
             return res.json() as Promise<CommissionContractRow[]>
         },
@@ -441,11 +441,7 @@ export function CommissionsDataGrid() {
 
     useEffect(() => {
         if (commissionsQuery.isError) {
-            toast.error(
-                commissionsQuery.error instanceof Error
-                    ? commissionsQuery.error.message
-                    : "Failed to load commissions"
-            )
+            toastError(commissionsQuery.error)
         }
     }, [commissionsQuery.isError, commissionsQuery.error])
 

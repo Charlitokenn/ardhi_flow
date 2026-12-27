@@ -15,6 +15,7 @@ import {Field, FieldContent, FieldError, FieldGroup, FieldLabel, FieldSet,} from
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue,} from "@/components/ui/select.tsx"
 import {Stepper, StepperContent, StepperPanel,} from "@/components/reui/stepper.tsx"
 import {UserCheckIcon} from "@/assets/icons";
+import {toastError} from "@/lib/api-error.ts";
 
 type Gender = "MALE" | "FEMALE"
 type IdType = "NATIONAL_ID" | "PASSPORT" | "DRIVER_LICENSE" | "VOTER_ID"
@@ -351,7 +352,7 @@ export function AddEditContactForm({
             }
         },
         onError: (error) => {
-            toast.error(error instanceof Error ? error.message : "Failed to create contact")
+            toastError(error)
         },
     })
 
@@ -379,7 +380,7 @@ export function AddEditContactForm({
             setOpen(false)
         },
         onError: (error) => {
-            toast.error(error instanceof Error ? error.message : "Failed to update contact")
+            toastError(error)
         },
     })
 

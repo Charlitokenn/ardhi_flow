@@ -1,7 +1,7 @@
 "use client";
 
 import {motion} from "motion/react";
-import {useEffect, useState} from "react";
+import {useEffect, useId, useState} from "react";
 import {
     CheckCheckIcon,
     ChevronLeft,
@@ -33,6 +33,8 @@ import {toast} from "sonner";
 import {apiClient} from "@/lib/api.ts";
 import {useAudiencePreview} from "@/lib/use-audience-preview.ts";
 import {useSmsSettings} from "@/lib/use-sms-settings.ts";
+import {ApiError, toastError} from "@/lib/api-error.ts";
+import {useAdminOnlyReason} from "@/lib/use-is-admin.ts";
 
 type Step = "content" | "audience" | "send";
 
@@ -78,6 +80,8 @@ export default function BroadcastFlow({onBack, draft}: BroadcastFlowProps) {
     const setCampaign = (next: ComposeCampaign) => setCampaignState(normaliseCampaign(next));
 
     const smsSettings = useSmsSettings();
+    const adminOnly = useAdminOnlyReason();
+    const sendReasonId = useId();
     const preview = useAudiencePreview(campaign, currentStep !== "content");
     const previewResult = preview.data?.ok ? preview.data.data : null;
 
@@ -147,7 +151,7 @@ export default function BroadcastFlow({onBack, draft}: BroadcastFlowProps) {
         },
         onError: (error) => {
             posthog.capture("sms_campaign_send_failed", {message: error.message});
-            toast.error(error.message);
+            toastError(error);
         },
     });
 
@@ -167,7 +171,7 @@ export default function BroadcastFlow({onBack, draft}: BroadcastFlowProps) {
         }
         saveDraft.mutate(undefined, {
             onSuccess: () => toast("Draft saved", {duration: 3000, icon: <FileTextIcon className="size-6"/>}),
-            onError: (error) => toast.error(error.message),
+            onError: (error) => toastError(error),
         });
     };
 
@@ -345,6 +349,9 @@ export default function BroadcastFlow({onBack, draft}: BroadcastFlowProps) {
                                 {saveDraft.isPending && !send.isPending ? "Saving..." : "Save draft"}
                             </button>
                         )}
+                        {adminOnly && stepIndex === steps.length - 1 && (
+                            <span id={sendReasonId} className="text-sm text-muted-foreground">{adminOnly}</span>
+                        )}
                         {stepIndex < steps.length - 1 ? (
                             <button
                                 onClick={handleNext}
@@ -355,9 +362,14 @@ export default function BroadcastFlow({onBack, draft}: BroadcastFlowProps) {
                             </button>
                         ) : (
                             <button
-                                onClick={() => send.mutate()}
-                                disabled={!canSend || send.isPending}
-                                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+                                onClick={() => {
+                                    if (!adminOnly) send.mutate();
+                                }}
+                                // Not `disabled` for a member, so the reason can be reached.
+                                disabled={!adminOnly && (!canSend || send.isPending)}
+                                aria-disabled={adminOnly ? true : undefined}
+                                aria-describedby={adminOnly ? sendReasonId : undefined}
+                                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
                             >
                                 {send.isPending ? "Sending..." : "Send Campaign"}
                             </button>
@@ -381,7 +393,7 @@ function PhonePreview({campaign}: { campaign: ComposeCampaign }) {
         queryFn: async () => {
             const res = await api.api["company-settings"].$get();
             if (!res.ok)
-                throw new Error(`Failed to load company settings (${res.status})`);
+                throw new ApiError(`Failed to load company settings (${res.status})`, res.status);
             return res.json();
         },
         enabled: !!organization,

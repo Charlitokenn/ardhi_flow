@@ -8,6 +8,7 @@ import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle} from "@/
 import {Badge} from "@/components/reui/badge.tsx"
 import {Button} from "@/components/ui/button.tsx"
 import {Skeleton} from "@/components/ui/skeleton.tsx"
+import {ApiError} from "@/lib/api-error.ts"
 
 const STATUS_VARIANT: Record<string, "secondary" | "default" | "destructive" | "outline"> = {
     QUEUED: "outline",
@@ -39,7 +40,7 @@ export function CampaignDetailSheet({campaignId, onClose}: CampaignDetailSheetPr
                 param: {id: campaignId!},
                 query: {page: String(page)},
             })
-            if (!res.ok) throw new Error(`Failed to load the campaign (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load the campaign (${res.status})`, res.status)
             return res.json()
         },
         refetchInterval: (query) => (query.state.data?.campaign.status === "SENDING" ? 10_000 : false),

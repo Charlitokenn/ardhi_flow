@@ -14,6 +14,7 @@ import {apiClient} from "@/lib/api.ts";
 import {useAuth} from "@clerk/react"
 import {useQueryClient} from "@tanstack/react-query"
 import {AddEditProjectsForm} from "@/components/forms/projects/add-edit-projects-form.tsx";
+import {ApiError} from "@/lib/api-error.ts";
 
 export const Route = createFileRoute("/_authed/_org/projects/")({
     staticData: {
@@ -69,7 +70,7 @@ function RouteComponent() {
     ): Promise<CsvImportSummary> => {
         const res = await api.api.projects.bulk.$post({json: {rows}});
         if (!res.ok) {
-            throw new Error(`Failed to import projects (${res.status})`);
+            throw new ApiError(`Failed to import projects (${res.status})`, res.status);
         }
         const summary = await res.json();
         if (summary.created > 0) {

@@ -65,6 +65,7 @@ import {
     Trash2Icon,
     WalletIcon,
 } from "lucide-react"
+import {ApiError, toastError} from "@/lib/api-error.ts"
 
 // The New Contract flow: four steps, one atomic POST /api/contracts. The
 // preview on step 4 comes from the same buildContractPlan the Worker stores
@@ -283,7 +284,7 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
         queryKey: ["contacts"],
         queryFn: async () => {
             const res = await api.api.contacts.$get()
-            if (!res.ok) throw new Error(`Failed to load contacts (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load contacts (${res.status})`, res.status)
             return res.json()
         },
         enabled: open,
@@ -294,7 +295,7 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
         queryKey: ["projects"],
         queryFn: async () => {
             const res = await api.api.projects.$get()
-            if (!res.ok) throw new Error(`Failed to load projects (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load projects (${res.status})`, res.status)
             return res.json()
         },
         enabled: open,
@@ -303,7 +304,7 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
         queryKey: ["plots"],
         queryFn: async () => {
             const res = await api.api.plots.$get()
-            if (!res.ok) throw new Error(`Failed to load plots (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load plots (${res.status})`, res.status)
             return res.json()
         },
         enabled: open,
@@ -312,7 +313,7 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
         queryKey: ["commission-settings"],
         queryFn: async () => {
             const res = await api.api["commission-settings"].$get()
-            if (!res.ok) throw new Error(`Failed to load commission settings (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load commission settings (${res.status})`, res.status)
             return res.json()
         },
         enabled: open,
@@ -450,7 +451,7 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
             if (res.status === 422 && payload.fields && typeof payload.fields === "object") {
                 return {kind: "invalid", fields: payload.fields as Record<string, string>}
             }
-            throw new Error(`Failed to create contract (${res.status})`)
+            throw new ApiError(`Failed to create contract (${res.status})`, res.status)
         },
         onSuccess: (outcome) => {
             if (outcome.kind === "saved") {
@@ -497,9 +498,9 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
             setCurrentStep(Math.min(...Object.keys(outcome.fields).map(stepForField)))
             toast.error("Some details need fixing before the contract can be saved")
         },
-        onError: () => {
+        onError: (error) => {
             posthog.capture("contract_creation_failed", {reason: "error"})
-            toast.error("Could not save the contract", {
+            toastError(error, "Could not save the contract", {
                 description: "Check your connection and press Save again. A retry never creates a second contract.",
             })
         },

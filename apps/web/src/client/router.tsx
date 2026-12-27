@@ -1,5 +1,7 @@
 import { createRouter } from '@tanstack/react-router'
 import { QueryClient } from '@tanstack/react-query'
+import type { GetToken } from './lib/api'
+import { shouldRetry } from './lib/api-error'
 import { hashKeyForActiveOrg } from './lib/org-query-key'
 import { routeTree } from './routeTree.gen'
 
@@ -10,12 +12,12 @@ import { routeTree } from './routeTree.gen'
 export interface RouterAuthContext {
   isSignedIn: boolean
   orgId: string | null | undefined
-  getToken: () => Promise<string | null>
+  getToken: GetToken
 }
 
 export const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000, queryKeyHashFn: hashKeyForActiveOrg },
+    queries: { staleTime: 30_000, queryKeyHashFn: hashKeyForActiveOrg, retry: shouldRetry },
   },
 })
 

@@ -13,11 +13,13 @@ import {
     OPEN_ORGANIZATION_SETTINGS_EVENT,
     type OrganizationSettingsTab,
 } from "@/lib/organization-settings-events.ts"
+import {ApiError} from "@/lib/api-error.ts"
+import {useIsAdmin} from "@/lib/use-is-admin.ts"
 
 export function TeamSwitcher() {
     const {organization} = useOrganization()
-    const {getToken, has} = useAuth()
-    const isAdmin = has?.({role: 'org:admin'})
+    const {getToken} = useAuth()
+    const isAdmin = useIsAdmin()
     const [open, setOpen] = useState(false)
     const [settingsTab, setSettingsTab] = useState<OrganizationSettingsTab>("branding")
     const api = apiClient(getToken)
@@ -30,7 +32,7 @@ export function TeamSwitcher() {
         queryKey: ["company-settings"],
         queryFn: async () => {
             const res = await api.api["company-settings"].$get()
-            if (!res.ok) throw new Error(`Failed to load company settings (${res.status})`)
+            if (!res.ok) throw new ApiError(`Failed to load company settings (${res.status})`, res.status)
             return res.json()
         },
         enabled: !!organization,
