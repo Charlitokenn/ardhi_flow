@@ -10,7 +10,7 @@ Setup: run the dev server from `apps/web` (`pnpm exec vite --port 5199`). Sign i
 - [x] Open the actions menu on a default row as admin → only Preview and Duplicate; Duplicate → a "<name> copy" row appears whose menu has Edit and Delete → AC-3
 - [x] Switch a default row's Active switch off, reload, switch it back on → saves both times, no error toast, name and body unchanged → spec data model (isActive on a default)
 - [x] As admin on a non default row: Edit and save, switch Active off, Delete and confirm → each saves, the deleted row leaves the list → AC-4, AC-10
-- [x] As a member: the actions menu shows only Preview, the Active switch is disabled; New Template then Create template → toast "Only an org admin can manage message templates", nothing saved → AC-4
+- [ ] As a member: the actions menu shows only Preview, a badge shows Active or Inactive in place of the switch, and there is no New Template button (changed by spec 0007) → AC-4
 - [x] As a member, Preview on "Past Due Payment Reminder" → pick Asha Mdoe → "Habari Asha, Unakumbumbushwa kulipia rejesho namba 8 la Tshs. 750,000 kwa ajili ya plot namba: 6 mradi wa Kigamboni Greens. Umechelewesha kulipa rejesho hili kwa siku <days since 2026-10-16>. …", with its character count and 2 SMS segments → AC-5
 - [ ] With Fatuma's two installments moved into the past, preview "Past Due Payment Reminder" against her → one message with two due item lines: plots `4,5` on the first project and plot `2` on the other, never two messages → AC-6
 - [x] In the editor, pick a client, then keep typing in the body → the rendered text and counts update within about half a second → AC-7

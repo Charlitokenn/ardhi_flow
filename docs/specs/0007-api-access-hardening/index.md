@@ -12,7 +12,7 @@ Every API request passes two checks: who you are, then which company database yo
 **User stories**:
 - As the operator, I want a locked tenant to lose access quickly, so that a lock means something.
 - As an organization admin, I want only admins to delete records or send campaigns, so that a mistake by one member cannot destroy money records or spend our SMS balance.
-- As a member, I want to see why something is not allowed or not working, so that I know whether to ask an admin, wait, or sign in again.
+- As a member, I want to see only the actions I can use, and to see why something is not working, so that I know whether to wait or sign in again.
 
 **Acceptance criteria**:
 
@@ -38,7 +38,7 @@ Limits and roles
 - **AC-13**: One user can make about 600 API requests a minute. Above that they get 429 `rate_limited` with `Retry-After: 60`. If the limiter itself fails, requests go through.
 - **AC-14**: Only an organization admin can do the actions marked admin in the *Permissions* table. Anyone else gets 403 `admin_only` before anything is read or changed.
 - **AC-15**: A follow up comment can be edited or deleted only by its author or an admin.
-- **AC-16**: Members see admin only actions disabled, with the reason "Only an admin can do this", readable by keyboard and screen reader.
+- **AC-16**: Actions a person's role does not allow are not shown at all: no faded control, no reason text, and nothing left for a keyboard or screen reader to reach. The same goes for edit and delete on another person's comment. Where a control also shows information, that information stays. (Changed 2026-12-27. Before, they were shown disabled with a reason.)
 - **AC-17**: No create or edit request can set `isDeleted`. `createdBy` always comes from the login, never from the request.
 
 Front door
@@ -193,7 +193,27 @@ Cloudflare's rate limit binding, `API_RATE_LIMITER`, 600 per 60 seconds, keyed b
 - Read the body from `response.clone()`, so the caller can still read it.
 - Keep `api.ts` free of imports from `router.tsx` (they would form a loop). `main.tsx` registers the two handlers.
 - **`useIsAdmin()`**: `has({ role: 'org:admin' })` from Clerk. Replace the two places that already do this by hand.
-- **Disabled actions**: delete on payments, expenses, contacts, projects, plots and contracts (single and bulk), Send on a campaign, and edit and delete on another person's comment (`useAuth().userId` against the comment's `createdBy`). Edit on a contract is disabled for members too. For admins, contract Edit ("coming soon") and Delete (always refused, spec 0005) stay as they are. Bank accounts have no screen yet. A disabled button does not receive focus, so keep it focusable with `aria-disabled` and link the reason with `aria-describedby`. In menus, show the reason as a second line.
+- **Hidden actions**: leave out what the person's role does not allow. Decide with `useIsAdmin()`, and do not render the control.
+
+  | Place | What a member sees |
+  |---|---|
+  | Row menus on contacts, projects and transactions | No Delete, and no separator line above it |
+  | Row menu on contracts | Only View. Edit and Delete are gone |
+  | Plot rows | No delete button |
+  | Bulk bar on those five tables | No Delete, and no separator before it. Export stays, so the checkboxes stay |
+  | Last step of a campaign | No Send Campaign. The "Review & Send" title, the warnings and the other buttons stay as they are. Add no new text or button |
+  | Another person's comment | No actions button at all (`useAuth().userId` against the comment's `createdBy`). Admins and the author still get it |
+  | Active switch on message templates | A plain Active or Inactive badge, because the state is still useful to know |
+  | New Template on the message templates page | No button. Today a member can fill in the whole form, then the save is refused |
+  | Organization name in the sidebar | The same logo, name and slogan in the same layout, but not a button: no hover look, no click, no keyboard focus. Use `SidebarMenuButton asChild` around a `div`, without the `DropdownMenu`. The "Unauthorized" toast goes away |
+
+  - If nothing is left in a menu or a bulk bar, leave out its button or its checkboxes too.
+  - Until Clerk has loaded, treat the person as a member, so an action never appears and then vanishes.
+  - Controls that are off for another reason keep today's look: a save in progress, a form not filled in, a row being edited. So do sentences that explain a screen, such as "Ask an org admin to connect your NextSMS account".
+  - For admins nothing changes. Contract Edit ("coming soon") and Delete (always refused, spec 0005) stay as they are. Bank accounts have no screen yet.
+  - If a role changes while the app is open and a request is refused with `admin_only`, show the server's message, "Only an admin can do this", as one toast. Add the code to the ones `src/client/lib/api.ts` already shows itself (fixed id per code, `ShownApiError`). Today most screens only say "Failed to delete".
+  - This replaces the "Only admins can manage organization settings" toast in spec 0001 and the disabled Active switch in the verify steps of spec 0002. In spec 0004, the Send button and its low balance rule (AC-10) now concern admins only.
+  - Remove what this replaces: `reusable-guarded-action.tsx` and its test, `useAdminOnlyReason()`, and `deleteDisabledReason` on `TableActionBar`.
 
 The shared mobile client (`packages/api-client`) needs no change. It has no redirect, so it cannot loop.
 
@@ -209,7 +229,8 @@ The shared mobile client (`packages/api-client`) needs no change. It has no redi
 | Comment rule | Author | `contract_events.created_by`, compared with the token's user id |
 | Database error text | Read or write | Request method, with the two preview routes counted as reads |
 | Payment, expense | `createdBy` | The token's user id |
-| Disabled button | Is this person an admin | Clerk's `has()` in the browser. The API decides again |
+| Hidden action | Is this person an admin | Clerk's `has()` in the browser. The API decides again |
+| Comment actions | Is this person the author | `useAuth().userId` against the comment's `createdBy`. The API decides again |
 | Workspace screen | State | Catalog, through `GET /api/workspace-status` |
 
 **Key invariants**:
@@ -233,6 +254,7 @@ The shared mobile client (`packages/api-client`) needs no change. It has no redi
 - Catalog down with a remembered tenant, then with an expired one: works, then 503 after two tries, verifies **AC-7**
 - A failed insert with a customer name in it: 503, one attempt, and no name in the captured logs, verifies **AC-10**, **AC-11**
 - A member deletes a payment: 403 and the row is still there, verifies **AC-14**
+- A member opens each place in the *Hidden actions* table: the control is not in the page. An admin still finds it, verifies **AC-16**
 - A member edits a contact with `isDeleted: true`: the contact stays, verifies **AC-17**
 - The API keeps answering 401 while Clerk says signed in: the screen shows, with no redirect, verifies **AC-4**
 
@@ -254,12 +276,16 @@ Ordered as Tracer Bullet: task 1 to 4 prove one thin path from the catalog to th
 **Slice 3: permissions**
 8. [x] Add `requireAdmin()`, apply the *Permissions* table, and add its test, satisfies **AC-14**, **AC-19**
 9. [x] Add the comment rule, and drop `isDeleted` and `createdBy` from client input, satisfies **AC-15**, **AC-17**
-10. [x] Add `useIsAdmin()` and the disabled actions with reasons, satisfies **AC-16**
+10. [x] Add `useIsAdmin()` and the disabled actions with reasons, satisfies the first version of **AC-16**. Task 14 replaces it
 
 **Slice 4: limits and front door**
 11. [x] Add the rate limit binding and middleware, satisfies **AC-13**
 12. [x] Set the addresses and log settings in `wrangler.jsonc`, following the *Migration plan*, satisfies **AC-11**, **AC-18**
 13. [x] Update the text of `tenant:admin lock` (`scripts/lib/tenant-admin-actions.ts` says 5 minutes) and the docs: `AGENTS.md` and `apps/web/AGENTS.md` (KV, permissions), both runbooks (60 seconds in place of 5 minutes, no KV copy), `SCAFFOLD_NOTES.md`, `context/architecture.md`, `context/library-docs.md`, the progress tracker and the UI registry, satisfies **AC-5**, **AC-6**, **AC-18**
+
+**Slice 5: hide instead of disable** (added 2026-12-27)
+14. [ ] Hide the actions in the *Hidden actions* table, show the `admin_only` toast from `api.ts`, and remove the code it replaces. Change the tests that expect a reason, and add a member and an admin test for every row of the table, including the bulk bar with and without Delete, satisfies **AC-15**, **AC-16**
+15. [ ] Update the rule in `apps/web/AGENTS.md` and `context/ui-registry.md`, which both say a blocked action stays visible, satisfies **AC-16**
 
 ## Migration plan
 
@@ -287,6 +313,7 @@ Ordered as Tracer Bullet: task 1 to 4 prove one thin path from the catalog to th
 - If the catalog is down for more than a minute, everyone stops. You chose this over letting a locked tenant in.
 - Members who delete records today lose that ability, so tell your customers before deploy 1.
 - Preview addresses can no longer be used to try a build.
+- A member is not told that a hidden action exists, so they may ask you where it is. You chose a cleaner screen over that hint.
 
 **Neutral**:
 - The 6 minute wait in `tenant:admin restore` is now longer than it needs to be. It stays as it is, because it is still safe.

@@ -52,7 +52,7 @@ Before you start: create the queues once (`npx wrangler queues create sms-send` 
 - [ ] With a Marketing campaign: an opted out client, a client with no number, and two clients sharing one number show under Skipped with the right reasons (the older contact keeps the shared number). Switch the same campaign to a Payment reminder template → the opted out client is now included → AC-7, AC-8 (Value sourcing: opt out applies, phone)
 - [ ] A hand added client who owes nothing, in a past due reminder → skipped as "Nothing due", never sent → AC-8
 - [x] Review & Send shows recipients, total SMS parts, skipped per reason, estimated cost in TZS and the live balance; changing the audience changes them → AC-7 (Value sourcing: estimated cost, balance)
-- [ ] With a balance below estimate plus 2%, Send Campaign is disabled and a warning explains why → AC-10
+- [ ] As an admin, with a balance below estimate plus 2%, Send Campaign is disabled and a warning explains why → AC-10
 - [ ] Send a past due reminder to 3 test clients → toast, back to the dashboard, the campaign goes SENDING then SENT, and each phone receives its own name and amounts → AC-9, AC-11, AC-12, AC-13 (Value sourcing: message text, first name, due items)
 - [x] Each `sms_messages` row: `body` is exactly the received text, `phone_number` is bare `255XXXXXXXXX`, `status = SENT` with `provider_message_id`, `cost`, `segments_count`, `sent_at`, `batch_ref = c<id without dashes>-0`; the campaign has `recipient_count`, `skipped`, `sender_id`, `sent_at`, `sent_by` → AC-9, AC-11, AC-12 (Value sourcing: senderId, sentBy, sentAt, providerMessageId)
 

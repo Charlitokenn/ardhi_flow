@@ -82,4 +82,6 @@ The problems are at the edges of a sound design, so replacing it would add risk 
 
 **Why two roles.** Clerk already provides admin and member, and the app already uses them in four places. That is enough to protect money records today without a permissions screen.
 
-**Smaller calls made here**: `requireAdmin()` as route middleware over checks inside each handler, because a test can then see it. The limit counts per user and not per IP address, because an office shares one. The disabled button stays focusable, because a greyed out button that cannot explain itself is no better than a hidden one.
+**Smaller calls made here**: `requireAdmin()` as route middleware over checks inside each handler, because a test can then see it. The limit counts per user and not per IP address, because an office shares one.
+
+**Why hide and not disable (changed 2026-12-27).** The first version showed blocked actions faded, with "Only an admin can do this". You asked for them to be hidden. A member can never use them, so on every row they are only noise, and hiding also removes the code that kept them reachable by keyboard. The cost is that members do not learn who could do it. Hiding protects nothing by itself: the API still refuses with 403 (AC-14).

@@ -11,16 +11,20 @@ Before you start: put `CLERK_ALLOWED_ORIGINS=http://localhost:5173` in `apps/web
 - [x] Unlock it and press the button on the screen → the app opens again → AC-8
 - [ ] Reset the tenant's database password with `npm run rotate:keys -- --emergency --org-id <org>`, then use the app → no error shows → AC-9
 - [x] Point `CATALOG_DATABASE_URL` at a closed port and open the app → "We could not open your workspace. Try again shortly" with Try again, and one message, not a stack of them → AC-7, AC-10
-- [x] As a member, open the row menu on contacts, projects, transactions and contracts → Delete (and Edit on contracts) is faded with "Only an admin can do this" under it → AC-16, value: is this person an admin
-- [ ] As a member, reach those items, the plot delete button and the bulk Delete with the keyboard and a screen reader → each takes focus and the reason is read out → AC-16
-- [x] As a member, go to the last step of a campaign → Send Campaign is faded with the reason, and pressing it does nothing → AC-14, AC-16
-- [x] As a member, open a comment you wrote → edit and delete work; open one written by someone else → both are blocked with the reason → AC-15, value: comment author
+- [ ] As a member, open the row menu on contacts, projects, transactions and contracts → there is no Delete (and no Edit on contracts), and no leftover line → AC-16, value: is this person an admin
+- [ ] As a member, select rows on each table, and open the plots of a project → the bar has Export but no Delete, and plot rows have no delete button → AC-16
+- [ ] As a member, move through those screens with the keyboard → nothing hidden takes focus → AC-16
+- [ ] As a member, look at message templates and the organization name in the sidebar → a badge in place of the switch, no New Template button, and the name is not a button → AC-16
+- [ ] As an admin with a table open, have your role changed to member in Clerk, then press Delete before the page updates → one toast, "Only an admin can do this", and the record stays → AC-14, AC-16
+- [ ] As an admin, open the same places → every action is there and works → AC-16
+- [ ] As a member, go to the last step of a campaign → there is no Send Campaign, and Save draft works → AC-14, AC-16
+- [ ] As a member, open a comment you wrote → edit and delete work; look at one written by someone else → it has no actions button → AC-15, value: comment author
 - [ ] As an admin, delete a contact, edit a contract and change someone else's comment → all work → AC-14, AC-15
 - [x] As a member, record a payment and an expense → `created_by` in the database is your own user id → AC-17, value: `createdBy`
 - [ ] Two people open the app → both show in the online list → AC-2, AC-12
 
 ## Commands
-- [x] `pnpm -F @ardhiflow/web test` → all pass, the 44 database tests are skipped → AC-1 to AC-4, AC-7, AC-8, AC-10 to AC-17, AC-19
+- [ ] `pnpm -F @ardhiflow/web test` → all pass, the 44 database tests are skipped → AC-1 to AC-4, AC-7, AC-8, AC-10 to AC-17, AC-19
 - [x] `pnpm -F @ardhiflow/web build` → passes → all
 - [x] Call `/api/contacts` with a token whose `azp` is another site → 401 `invalid_token`; with no `azp` → accepted → AC-2
 - [x] Put a broken `CLERK_JWT_KEY` in `.dev.vars` → 500 `server_config`, not 401 → AC-3

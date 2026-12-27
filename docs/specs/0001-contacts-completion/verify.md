@@ -8,7 +8,7 @@ Setup: sign in as an `org:admin` of a provisioned tenant with seeded data (`scri
 ### 0001 Company branding settings
 - [x] Click the org name in the sidebar → Settings → Branding tab → the org name and logo show at the top (read only, from Clerk), plus editable slogan, brand color, email, mobile, address, website, signer title → 0001 AC-1
 - [x] Change slogan, website, and signer title → Save Branding → toast "Save Successful", and the sidebar slogan updates without a reload → 0001 AC-2
-- [x] Signed in as an `org:member`, the sidebar org button shows "Only admins can manage organization settings" → 0001 AC-3
+- [ ] Signed in as an `org:member`, the organization name in the sidebar is not a button (changed by spec 0007) → 0001 AC-3
 - [x] On a small screen (about 375 by 667), open Settings → Branding tab → scroll to the bottom → the Save Branding button is reachable, not clipped by the dialog's `overflow-hidden` → 0001 AC-1, AC-2
 
 ### 0002 Contact view sheet
