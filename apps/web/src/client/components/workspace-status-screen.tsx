@@ -165,7 +165,14 @@ export function WorkspaceStatusScreen() {
                 )
             case "unavailable":
                 return (
-                    <Message media={<LockIcon className="size-8 text-muted-foreground"/>} title="This workspace is not available">
+                    <Message media={<LockIcon className="size-8 text-muted-foreground"/>} title="This workspace is not available"
+                        // A locked workspace is not polled, so this is the way back in after an unlock.
+                        action={
+                            <Button onClick={() => void status.refetch()} disabled={status.isFetching}>
+                                {status.isFetching ? "Checking..." : "Check again"}
+                            </Button>
+                        }
+                    >
                         <Contact/>
                     </Message>
                 )

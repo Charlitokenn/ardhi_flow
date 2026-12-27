@@ -220,6 +220,24 @@ describe("workspace status screen", () => {
         expect(screen.getByText("user button")).toBeInTheDocument()
     })
 
+    it("opens the app again from the locked screen after an unlock (spec 0007 AC-8)", async () => {
+        respond = statusOnly({state: "unavailable"})
+        openApp()
+        const checkAgain = () => screen.getByRole("button", {name: "Check again"})
+        await screen.findByText("This workspace is not available")
+
+        // Still locked: the screen stays, and the button can be used again.
+        requests = []
+        act(() => checkAgain().click())
+        await waitFor(() => expect(requests).toEqual(["GET /api/workspace-status"]))
+        await waitFor(() => expect(checkAgain()).toBeEnabled())
+        expect(screen.queryByText("dashboard page")).not.toBeInTheDocument()
+
+        respond = statusOnly({state: "ready"})
+        act(() => checkAgain().click())
+        expect(await screen.findByText("dashboard page")).toBeInTheDocument()
+    })
+
     it("offers to check again when the request fails", async () => {
         respond = () => json({}, 500)
         openApp()

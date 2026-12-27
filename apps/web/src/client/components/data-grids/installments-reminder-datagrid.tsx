@@ -399,6 +399,7 @@ function CommentActionsPopover({
                     variant="ghost"
                     size="icon"
                     className="text-muted-foreground size-6 shrink-0"
+                    aria-label="Comment actions"
                 >
                     <MoreHorizontalIcon className="size-3.5"/>
                 </Button>
@@ -1310,22 +1311,25 @@ export function InstallmentsReminderDataGrid() {
                 header: "",
                 cell: ({row}) => {
                     const commentCount = row.original.comments.length;
+                    const commentLabel = commentCount === 0
+                        ? "No comments"
+                        : `${commentCount} ${commentCount === 1 ? "comment" : "comments"}`;
                     return (
                         <div className="relative inline-flex">
                             <ReusableTooltip
                                 orientation="left"
                                 trigger={
-                                    <MessageSquareTextIcon
-                                        aria-hidden="true"
-                                        className="size-4 cursor-pointer"
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        aria-label={`Open comments for ${row.original.client?.fullName ?? "unknown client"}, plot ${row.original.plotNumbers.join(", ")}, ${formatInstallmentLabel(row.original.installmentNo)}, ${commentLabel.toLowerCase()}`}
                                         onClick={() => setViewingRow(row.original)}
-                                    />
+                                    >
+                                        <MessageSquareTextIcon aria-hidden="true" className="size-4"/>
+                                    </Button>
                                 }
-                                tooltip={
-                                    commentCount > 0
-                                        ? `${commentCount} ${commentCount > 0 ? "comments" : "comment"}`
-                                        : "No comments"
-                                }
+                                tooltip={commentLabel}
                             />
                             {commentCount > 0 && (
                                 <Badge

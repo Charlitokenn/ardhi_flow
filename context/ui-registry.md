@@ -39,7 +39,7 @@ Last updated: 2026-10-29 (NewContractSheet, spec 0005)
 - **Purpose**: What a customer sees while their workspace is not ready: setting up, failed, held, refused or unavailable (spec 0006).
 - **Props**: none. It reads `useWorkspaceStatus()` and keeps asking until the state is `ready`.
 - **Used in**: `_authed/_org/route.tsx`, in place of the app shell.
-- **Notes**: Must never request tenant data. Keeps Clerk's `OrganizationSwitcher` and `UserButton` in its header, so nobody gets stuck. The message area is a live region for screen readers.
+- **Notes**: Must never request tenant data. Keeps Clerk's `OrganizationSwitcher` and `UserButton` in its header, so nobody gets stuck. The message area is a live region for screen readers. A locked (`unavailable`) workspace is not polled: its "Check again" button opens the app after an unlock (spec 0007).
 
 ### NavMain
 - **File**: `components/nav-main.tsx`
