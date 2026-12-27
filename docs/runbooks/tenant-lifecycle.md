@@ -146,4 +146,4 @@ again. You get one reminder email a week for as long as anything is due.
 For an organization that was deleted in Clerk before the app listened for that, run `lock --org-id <id>` and type its name. It gets
 the same 30 days. The command refuses if the organization still exists in Clerk, unless you add `--force`.
 
-The command cannot reach the Worker's cache, so access ends within 5 minutes instead of at once.
+The command cannot reach the Worker's memory, so access ends within 60 seconds instead of at once.

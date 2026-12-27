@@ -17,7 +17,7 @@
 | Database | Postgres via Neon serverless driver + Drizzle ORM | Two logically separate DB scopes — see "Database Schema" below |
 | Storage | Cloudflare R2 (`TENANT_FILES` binding) | Per-tenant file storage, prefixed by `tenant.r2Prefix`. Not yet wired into the tenant-resolver context (see `SCAFFOLD_NOTES.md`) |
 | Queue | Cloudflare Queues (`TENANT_PROVISION_QUEUE`) | Async tenant provisioning: webhook → queue → Neon project creation → migration → catalog write |
-| Cache | Cloudflare KV (`TENANT_CACHE`) | 5-minute TTL cache of resolved `orgId → connection string` |
+| Cache | Cloudflare KV (`TENANT_CACHE`) | Small SMS values (webhook key lookups, last known balance, test message counts). Never connection strings: those stay in Worker memory for 60 seconds (spec 0007) |
 | Analytics/Ops | PostHog (`posthog-js`) | Error tracking, session replay, plot-creation conversion funnel, PostHog Self-driving with GitHub issue sync |
 | Deployment | Cloudflare Workers via Wrangler | `npm run deploy` = `vite build && wrangler deploy`; deploy auto-detects the Vite build output |
 
@@ -113,8 +113,10 @@ ardhi_flow/
 Browser (React + TanStack Query)
   -> hc<AppType> typed client (src/client/lib/api.ts), Clerk session token attached as Bearer
   -> Cloudflare Worker (Hono) /api/*
-  -> clerkAuth() middleware: verifies JWT, sets userId/orgId/orgRole on context
-  -> tenantResolver() middleware: orgId -> KV cache lookup -> (miss) catalog DB lookup -> decrypt connection string -> drizzle(neon(...)) attached as c.get('tenantDb')
+  -> clerkAuth() middleware: verifies JWT and its web address, sets userId/orgId/orgRole on context
+  -> rateLimit() middleware: about 600 requests a minute per user, else 429
+  -> tenantResolver() middleware: orgId -> in memory lookup (60 seconds) -> (miss) catalog DB lookup -> decrypt connection string -> drizzle(neon(...)) attached as c.get('tenantDb')
+  -> requireAdmin() on admin only routes, else 403
   -> route handler: Drizzle query/mutation against the tenant's own Neon project
   -> JSON response, typed end-to-end back to the React Query hook that called it
 ```

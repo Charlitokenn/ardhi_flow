@@ -82,6 +82,7 @@ Create two untracked files in `apps/web`. There are no example files to copy, an
 | `CLERK_SECRET_KEY` | Clerk backend key |
 | `CLERK_JWT_KEY` | Clerk JWT public key, used to verify sessions |
 | `CLERK_WEBHOOK_SECRET` | Verifies Clerk webhooks |
+| `CLERK_ALLOWED_ORIGINS` | Web addresses that may log in. Use `http://localhost:5173`, or every local request gets 401 |
 | `TENANT_CONN_KEYRING` | JSON keyring that encrypts tenant connection strings. See the [format](docs/runbooks/encryption-key-rotation.md#the-keyring) |
 
 `.env` holds the client's settings and the values the database scripts need:

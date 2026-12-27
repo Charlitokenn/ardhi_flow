@@ -59,12 +59,12 @@ function PlotsPage() {
 
 - All API calls go through `apiClient(getToken)` (`src/client/lib/api.ts`), which is a `hc<AppType>()` Hono RPC client with the Clerk session token attached as a Bearer header on every request.
 - Reads: `useQuery` with a queryKey array matching the resource (`['plots']`, `['contacts', id]`).
-- Writes: `useMutation` calling the typed client method (`api.api.plots.$post({ json: input })`), checking `res.ok` and throwing on failure, then `queryClient.invalidateQueries` on success rather than manually writing to the cache.
+- Writes: `useMutation` calling the typed client method (`api.api.plots.$post({ json: input })`), checking `res.ok` and throwing on failure (show it with `toastError()` from `src/client/lib/api-error.ts`), then `queryClient.invalidateQueries` on success rather than manually writing to the cache.
 - Capture a PostHog event on the mutation's success and error paths for anything that represents a meaningful business action (see `plot_created` / `plot_creation_failed`) — this feeds the existing PostHog Self-driving conversion funnel.
 
 ## Data Fetching (worker / API routes)
 
-- Each resource gets its own Hono sub-app in `src/worker/routes/<resource>.ts`, chained with `.get()/.post()/.patch()/.delete()`, exported as a default and mounted in `src/worker/index.ts` via `.route('/resource', resourceRoute)`.
+- Each resource gets its own Hono sub-app in `src/worker/routes/<resource>.ts`, chained with `.get()/.post()/.patch()/.delete()`, exported as a default and mounted in `src/worker/app.ts` via `.route('/resource', resourceRoute)`.
 - Validate every mutating request body with `zValidator('json', createInsertSchema(table).omit({...}))` — see `plots.ts` for the canonical shape (omit `id`, `createdAt`, `updatedAt` on insert; `.partial()` the same schema for PATCH).
 - On tables that have `isDeleted`, list/get queries filter soft-deleted rows explicitly (`eq(table.isDeleted, false)`) — there's no DB-level enforcement of this, so it must be added by hand in every new query. Don't forget it.
 - Access the tenant DB only via `c.get('tenantDb')` (populated by `tenantResolver()` middleware) — never open a Neon connection directly inside a route handler.
@@ -72,7 +72,7 @@ function PlotsPage() {
 
 ## Error Handling
 
-- Worker: return typed JSON error bodies with an appropriate HTTP status, as above. There's no global Hono error boundary/`onError` handler configured yet — if you add one, document it here.
+- Worker: return typed JSON error bodies with an appropriate HTTP status, as above. Let unexpected errors reach the one handler (`handleError` in `src/worker/lib/errors.ts`, spec 0007): it answers `{error, code, requestId}` and logs only safe details. Never log an error object yourself, use `safeErrorInfo()`.
 - Client: mutations check `res.ok` and `throw new Error(...)` on failure inside `mutationFn`; surface errors via the mutation's `isError`/`error` state in the UI (see `plots.tsx`), and consider a `sonner` toast for user-facing failures.
 - Queue consumer (`provision-tenant.ts`): the attempt count and the next attempt time live in the catalog, not in the queue. Every setup step can run twice, because the next attempt continues from what the catalog and Neon already hold (`lib/tenant-setup.ts`). Store fixed error codes only, never a raw reply or a driver message.
 

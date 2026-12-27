@@ -8,15 +8,17 @@ The product itself: a React 19 SPA and the Hono 4 Cloudflare Worker, built toget
 
 | File | Owns |
 |---|---|
-| `src/worker/index.ts` | The Worker `app`, route mounting, and `export type AppType = typeof routes` |
+| `src/worker/app.ts` | The Hono `app`, middleware order, route mounting, and `export type AppType = typeof routes` |
+| `src/worker/index.ts` | The Worker entry only: `fetch`, `queue`, `scheduled` and the `TenantPresence` class. Anything else exported here becomes a Worker entrypoint |
 | `src/worker/routes/` | One kebab-case file per resource (`contacts.ts`, `plots.ts`, …), all mounted under `/api/*` behind `clerkAuth()` then `tenantResolver()` |
 | `src/worker/routes/webhooks/` | Clerk (`clerk.ts`) and NextSMS (`nextsms.ts`) webhook handlers, which skip the tenant chain |
 | `src/worker/routes/workspace-status.ts` | Is this organization's workspace ready? Runs `clerkAuth()` but not `tenantResolver()` (spec 0006) |
-| `src/worker/middleware/` | `clerk-auth.ts`, `tenant-resolver.ts` (KV cache then catalog DB, attaches `c.get('tenantDb')`) |
+| `src/worker/middleware/` | `clerk-auth.ts` (`verifySession()`, also used by presence), `rate-limit.ts`, `tenant-resolver.ts` (attaches `c.get('tenantDb')`), `require-admin.ts`, `request-log.ts` |
+| `src/worker/lib/errors.ts` | Error codes, `apiError()`, the one error handler and `safeErrorInfo()` for logs |
 | `src/worker/db/` | Catalog and tenant Drizzle schema access |
 | `src/worker/queue/` | Queue consumers: tenant provisioning and its dead letters, `send-sms.ts` (`sms-send` + `sms-send-dlq`), `sms-sweep.ts`. One `queue()` handler in `index.ts` dispatches on `batch.queue` |
 | `src/worker/cron/` | Cron handlers behind the `scheduled` export in `index.ts`; every 30 minutes the SMS delivery sweep fan out and the tenant lifecycle sweep |
-| `src/worker/lib/tenant-db.ts` | `getTenantDbForOrg()`: the one way to open a tenant DB (the middleware, the NextSMS webhook, queue consumers and cron all use it) |
+| `src/worker/lib/tenant-db.ts` | `getTenantDbForOrg()`: the one way to open a tenant DB (the middleware, the NextSMS webhook, queue consumers and cron all use it). Remembers a connection in memory for 60 seconds |
 | `src/worker/lib/tenant-lifecycle.ts` | Every change to a tenant's status, as conditional updates on the catalog (spec 0006). Never set `tenant_projects.status` anywhere else |
 | `src/worker/lib/tenant-setup.ts` | One resumable setup attempt, shared by the queue consumer and `tenant:admin` |
 | `src/worker/lib/operator-alerts.ts` | The only place that emails the operator |
@@ -26,7 +28,7 @@ The product itself: a React 19 SPA and the Hono 4 Cloudflare Worker, built toget
 | `drizzle.catalog.config.ts` | Catalog schema (`./drizzle/catalog/schema.ts`), needs `CATALOG_DATABASE_URL` |
 | `drizzle.tenant.config.ts` | Tenant schema (`./drizzle/tenant/schema.ts`); generate-only, see Gotchas |
 | `scripts/` | tsx ops scripts: `tenant-admin.ts` (the operator command, logic in `lib/tenant-admin-actions.ts`), `migrate-tenants.ts` / `migrate-tenants-pg.ts`, `seed-tenant.ts` / `seed-tenant-pg.ts` |
-| `wrangler.jsonc` | Worker bindings: KV `TENANT_CACHE`, R2 bucket, Queue `tenant-provisioning` (+ DLQ), DO `TENANT_PRESENCE` |
+| `wrangler.jsonc` | Worker bindings: KV `TENANT_CACHE`, rate limiter `API_RATE_LIMITER`, R2 bucket, Queue `tenant-provisioning` (+ DLQ), DO `TENANT_PRESENCE` |
 | `wrangler.jsonc` (SMS) | Queues `sms-send` (+ `sms-send-dlq`) and `sms-sweep`, cron `*/30 * * * *`, var `NEXTSMS_BASE_URL` (spec 0004) |
 
 ## Commands
@@ -54,16 +56,18 @@ pnpm -F @ardhiflow/web rotate:keys           # rotate the tenant connection key 
 - All root `AGENTS.md` rules apply verbatim (kebab-case files, middleware chain, soft deletes, typed RPC).
 - The client imports the Worker **type-only** (`import type {AppType} from '../../worker'`), so no Drizzle/Neon/Clerk-backend runtime code ever reaches the client bundle.
 - `apps/web` exports `./worker` (types only) in `package.json`; that is how `apps/mobile` types its API calls. Keep it.
-- A new resource route = a new file in `src/worker/routes/`, registered in `src/worker/index.ts`, validated with `zValidator` against a `drizzle-zod` schema (from `packages/shared-schema` where shared with mobile).
+- A new resource route = a new file in `src/worker/routes/`, registered in `src/worker/app.ts`, listed in `src/worker/permissions.test.ts`, validated with `zValidator` against a `drizzle-zod` schema (from `packages/shared-schema` where shared with mobile).
 - A write that spans several tables goes through one `db.batch()` (Neon HTTP runs it as one transaction). Generate child row ids in the Worker (`crypto.randomUUID()`) so rows can reference each other inside the batch; raw `db.execute(sql\`...\`)` statements are batchable too. Map failures by constraint name read from the error (walk `cause`), as `POST /api/contracts` does (spec 0005).
 - Plot ownership fields (`availability`, `activeContractId`, `contactId`) change only through the sale write in `POST /api/contracts`; the plot create, update and bulk schemas omit them. `DELETE /api/contracts/:id` is gated with 409 until a cancellation feature exists.
-- `clerkAuth()` checks organization membership, not role. An admin only route must check `c.get('orgRole') !== 'org:admin'` itself, as `company-settings.ts`, `sms-settings.ts` and `message-templates.ts` do.
+- `clerkAuth()` checks organization membership, not role. An admin only route adds `requireAdmin()` before `zValidator`. In the client, `useIsAdmin()` and `useAdminOnlyReason()` (`src/client/lib/use-is-admin.ts`) decide what to show, and a blocked action stays visible with its reason (`components-reusable/reusable-guarded-action.tsx`).
+- Failed requests in the client: throw `ApiError` with the status from a `queryFn` (a 4xx is then never retried), and show failures with `toastError()` (`src/client/lib/api-error.ts`), not `toast.error()`, so one problem never shows two toasts.
 
 ## Gotchas
 
 - **Payments do not touch installments.** `POST /api/payments` writes no allocations and leaves installment `amountPaid` and `status` alone. `DELETE /api/payments/:id` removes its allocations by cascade but does not change them either. Client balances are worked out from installments (`src/client/lib/contract-balance.ts`), so they do not move when a payment is saved or deleted.
-- **`createdBy` on payments and expenses comes from the request body**, so it does not prove who acted. New routes should stamp `c.get('userId')`, as contracts, campaigns and message templates do.
-- **A suspended tenant can keep working for up to 5 minutes**, because `getTenantDbForOrg()` checks `status` only when the KV cache misses.
+- **`createdBy` and `isDeleted` never come from the request.** Routes stamp `c.get('userId')` and leave both out of their schemas. Payments and expenses saved before spec 0007 took `createdBy` from the browser, so it does not prove who acted on those older rows.
+- **A suspended tenant can keep working for up to 60 seconds**, because `getTenantDbForOrg()` checks `status` only when its in memory copy has expired.
+- **`CLERK_ALLOWED_ORIGINS` decides which web addresses may log in.** `wrangler.jsonc` holds the live address. Put `CLERK_ALLOWED_ORIGINS=http://localhost:5173` in `.dev.vars`, or every local request gets 401. The mobile app sends no address and is accepted.
 - **Tenant migrations are never applied by drizzle-kit.** `drizzle.tenant.config.ts` points at the catalog URL only to generate SQL; applying that SQL to each tenant DB is the queue consumer's and `scripts/migrate-tenants*.ts`'s job.
 - **R2 binding name mismatch.** `wrangler.jsonc` binds the bucket as `ardhi_flow_tenant_files`, but `src/worker/types.ts` declares `TENANT_FILES: R2Bucket`, and no route reads it yet (R2 wiring is a planned scope item). Resolve the name before writing the first upload route.
 - **Only `/api/*` reaches the Worker.** `run_worker_first: ["/api/*"]` in `wrangler.jsonc`; anything else gets the SPA fallback from Workers Assets. The presence websocket must live under `/api/party/*`, not `/party/*`.

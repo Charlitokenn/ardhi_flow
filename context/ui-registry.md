@@ -103,6 +103,12 @@ Last updated: 2026-10-29 (NewContractSheet, spec 0005)
 - **Used in**: app root
 - **Notes**: Pairs with the `.dark` class scope defined in `ui-tokens.md`.
 
+### SessionProblemScreen
+- **File**: `components/session-problem-screen.tsx`
+- **Purpose**: Full page "We could not confirm your sign in" with Try again and Sign out, for when the API keeps refusing a session Clerk still accepts (spec 0007).
+- **Props**: none
+- **Used in**: `main.tsx`, in place of the router.
+
 ### NetworkStatusBanner
 - **File**: `components/network-status-banner.tsx`
 - **Purpose**: Polls `/api/health` every 15s and shows an offline banner when the server is unreachable or the browser reports offline.
@@ -205,7 +211,8 @@ Last updated: 2026-10-29 (NewContractSheet, spec 0005)
 - **reusable-empty.tsx** — standard empty-state block (icon + message + optional CTA)
 - **reusable-stats.tsx** — metric/stat tile, used for dashboard-style summary numbers
 - **reusable-quick-actions.tsx** — quick-action button group
-- **reusable-table-action-bar.tsx** — bulk-action bar shown above a data grid when rows are selected
+- **reusable-table-action-bar.tsx** — bulk-action bar shown above a data grid when rows are selected. Pass `deleteDisabledReason` to keep Delete visible but blocked
+- **reusable-guarded-action.tsx** — `GuardedMenuItem` and `BlockedButton`: actions a member can see but not use. They stay focusable and give the reason, so never use `disabled` for this. Get the reason from `useAdminOnlyReason()`
 - **reusable-sheet.tsx** — side-sheet wrapper (create/edit panels)
 - **reusable-tooltip.tsx** — standard tooltip wrapper over shadcn's `Tooltip`
 - **Notes**: Use these before building a one-off equivalent — they exist specifically to avoid every feature area growing its own empty-state/stat-tile/tooltip variant.

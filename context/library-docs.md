@@ -11,17 +11,26 @@
 
 - This Worker exports a combined `{ fetch, queue }` handler (`satisfies ExportedHandler<Env, ProvisionTenantMessage>`) — both the HTTP API and the queue consumer live in the same Worker/deploy. This matches Hono's and Cloudflare's current recommended pattern for a Worker that needs both.
 - **RPC pattern**: routes are chained with `.route()` calls (`const routes = app.route('/api', authed)`), and `AppType = typeof routes` is exported — not `typeof app`. Only the *chained* export carries full route-shape inference for the client's `hc<AppType>()`. If you add a new route group, chain it the same way rather than mounting it separately, or the client won't see its types.
-- Middleware order matters and is enforced today as `clerkAuth()` → `tenantResolver()` on every authed sub-route — don't reorder these; `tenantResolver()` reads `c.get('orgId')`, which only exists after `clerkAuth()` runs.
+- Middleware order matters and is enforced today as `clerkAuth()` → `rateLimit()` → `tenantResolver()` in `src/worker/app.ts`, on every authed sub-route — don't reorder these; `tenantResolver()` reads `c.get('orgId')`, which only exists after `clerkAuth()` runs.
 
 ---
 
 ## Clerk (Organizations) — `@clerk/react`, `@clerk/backend`, `@clerk/ui`
 
-- **Networkless JWT verification on Workers**: `CLERK_JWT_KEY` (Dashboard → API Keys → PEM Public Key) is passed alongside `secretKey` to `verifyToken()`/`authenticateRequest()` specifically so verification happens without a network round-trip to Clerk's Backend API — required for good latency on Cloudflare's V8 isolate runtime. If `jwtKey` is omitted, Clerk falls back to a live JWKS fetch, which is slower and adds an external dependency to every authed request. This is already wired correctly in `middleware/clerk-auth.ts` — don't remove the `jwtKey` option when touching this file.
+- **Networkless JWT verification on Workers**: `CLERK_JWT_KEY` (Dashboard → API Keys → PEM Public Key) is passed to `verifyToken()` on its own, in `verifySession()` (`middleware/clerk-auth.ts`). Do not add `secretKey`: without it Clerk's library can never fall back to a network call. A missing or unreadable key answers 500 `server_config`, because the library would report it as a bad token.
+- **The web address check is ours, not Clerk's `authorizedParties`**, which refuses tokens with no `azp` claim and so would lock out the mobile app. The allowed list is `CLERK_ALLOWED_ORIGINS` (spec 0007).
 - The session token must be customized in the Clerk dashboard (Sessions → Edit) to include `org_id`, `org_role`, and `org_slug` claims — without this, `clerkAuth()` has no `org_id` to key tenant resolution on. This is a dashboard-side config step, not something fixable in code.
 - A webhook endpoint for `organization.created`, `organization.updated` and `organization.deleted` must be registered in the Clerk dashboard pointing at `/api/webhooks/clerk`. Every handler can run twice for the same event, and an error answers 500 on purpose so that Clerk sends the event again.
 - An organization made in the Clerk dashboard may have no `created_by`. It is then held until you approve it (spec 0006).
 - Client-side: `useAuth()` (`isSignedIn`, `orgId`, `getToken`) and `useOrganization()` are the primitives in use — `getToken()` is threaded into `apiClient()` to attach a Bearer token to every RPC call. `@clerk/ui`'s `shadcn` theme preset is used so Clerk's own components (sign-in, sign-up, org switcher) match the app's design tokens automatically.
+
+---
+
+## Cloudflare rate limit binding (`API_RATE_LIMITER`)
+
+- Set under `ratelimits` in `wrangler.jsonc`. `namespace_id` must be unique in the Cloudflare account, and `period` can only be 10 or 60.
+- It is approximate and counts separately in each Cloudflare location, so use it to stop runaway scripts, not for billing or exact quotas.
+- `observability.redact_query_string` needs a Wrangler that knows the field. 4.153.0 does, 4.127.1 does not.
 
 ---
 

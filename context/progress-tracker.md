@@ -1,6 +1,6 @@
 # ArdhiFlow — Progress Tracker
 
-Last updated: 2026-10-29 (sales contract creation, spec 0005)
+Last updated: 2026-12-27 (API access hardening, spec 0007)
 
 > Status reflects what's actually in the codebase as of this generation (verified by
 > reading route/component files and their data wiring), not the route/nav existing
@@ -13,7 +13,7 @@ Last updated: 2026-10-29 (sales contract creation, spec 0005)
 | Status | # | Feature | Notes |
 |--------|---|---------|-------|
 | [x] | 1 | Multi-tenant provisioning pipeline | Webhook → Queue → Neon create → migrate → catalog write, with idempotency guard. Compiles and builds; **never run against live Neon/Clerk/Cloudflare infrastructure** per `SCAFFOLD_NOTES.md` — treat as unverified end-to-end until it has been. |
-| [x] | 2 | Auth + tenant-scoped API middleware | `clerkAuth()` + `tenantResolver()` chain built and used on every authed route. `CLERK_JWT_KEY` networkless verification confirmed against current Clerk docs. |
+| [x] | 2 | Auth + tenant-scoped API middleware | `clerkAuth()` + `tenantResolver()` chain built and used on every authed route. `CLERK_JWT_KEY` networkless verification confirmed against current Clerk docs. Hardened from spec 0007 on 2026-12-27: 60 second tenant cutoff, admin and author rules, rate limit, one error format, session problem screen. Not deployed yet, and turning off the `workers.dev` address waits for a second deploy. |
 | [x] | 3 | App shell + routing | Full route tree, sidebar shell, mobile slide-over, Clerk-themed auth screens all present and building. |
 
 ## Phase 2 — Core Features
@@ -42,7 +42,7 @@ Last updated: 2026-10-29 (sales contract creation, spec 0005)
 | [~] | 12 | Provisioning lifecycle completeness | Built from spec 0006 on 2026-12-27. Not deployed yet: the catalog migration, email setup, Clerk events and the practice run are open (`docs/runbooks/tenant-lifecycle.md`). |
 | [~] | 13 | Migration fan-out for live tenants | **Confirmed built**: `scripts/migrate-tenants.ts` / `migrate-tenants-pg.ts` implement the fan-out job, with per-org dry-run, apply, and schema-version tracking. `SCAFFOLD_NOTES.md` and `project-overview.md` no longer claim it's unbuilt/out of scope. Remaining gap: never run against live infrastructure (see Known Blockers). |
 | [ ] | 14 | R2 wiring for tenant files | `TENANT_FILES` binding declared in `wrangler.jsonc`, not yet attached to any request context. |
-| [ ] | 15 | Real health checks + observability | `/api/health` returns 200 unconditionally; no structured logging/error tracking beyond Hono's request logger (PostHog error tracking is separately configured client-side — see `library-docs.md`, but that's not the same as server-side observability). |
+| [ ] | 15 | Real health checks + observability | `/api/health` returns 200 unconditionally; no error tracking on the server. Requests write one log line and errors carry a `requestId` (spec 0007) (PostHog error tracking is separately configured client-side — see `library-docs.md`, but that's not the same as server-side observability). |
 | [~] | 16 | Automated tests + CI | Vitest and Playwright are set up in `apps/web` and cover part of the app. No CI workflow beyond a PR labeler action. |
 | [~] | 17 | Encryption key rotation strategy | Keyring (`TENANT_CONN_KEYRING`), rotation script and runbook built (spec 0003). Scheduled and emergency drills still open. |
 
@@ -103,3 +103,8 @@ Next: `wrangler deploy` now deploys a Worker plus assets, not assets only.
 Files changed: worker: `lib/tenant-lifecycle.ts`, `lib/tenant-setup.ts`, `lib/operator-alerts.ts`, `cron/tenant-lifecycle-sweep.ts`, `routes/workspace-status.ts` (all new), `queue/provision-tenant.ts`, `routes/webhooks/clerk.ts`, `durable-objects/tenant-presence.ts`, `lib/neon-api.ts`. Catalog migration `0003_tenant_lifecycle`. Client: `components/workspace-status-screen.tsx`, `lib/workspace-status.ts`, `lib/org-query-key.ts` (new), `_org/route.tsx`, `main.tsx`, `router.tsx`. Scripts: `tenant-admin.ts` replaces `provision-tenant.ts`.
 Decisions: the organization id goes into every query key through one `queryKeyHashFn` instead of editing each key. The support address in the app changed to `support@ardhiflow.cc`. A restore checks that the new organization is empty before it pauses it, and once more after.
 Next: follow "First time setup" and the practice run in `docs/runbooks/tenant-lifecycle.md`, then `/check verify provisioning lifecycle completeness`.
+
+**Feature 2: API access hardening (spec 0007)** (2026-12-27)
+Files changed: worker: `app.ts` (new, takes the routes out of `index.ts`), `lib/errors.ts`, `middleware/{rate-limit,require-admin,request-log}.ts` (new), `middleware/clerk-auth.ts`, `lib/tenant-db.ts`, `db/catalog.ts`, most routes. Client: `lib/{api,api-error,use-is-admin}.ts`, `components/session-problem-screen.tsx`, `components-reusable/reusable-guarded-action.tsx`, every data grid. Config: `wrangler.jsonc` (rate limiter, `CLERK_ALLOWED_ORIGINS`, query strings hidden in logs), Wrangler ^4.153.0.
+Decisions: connection strings live in Worker memory for 60 seconds, never in KV. Members can no longer delete records, edit contracts or send campaigns. An extra error code, `not_found`, covers unknown paths.
+Next: check the webhook addresses, deploy, then turn off `workers.dev` and preview addresses in a second deploy (spec 0007, Migration plan).

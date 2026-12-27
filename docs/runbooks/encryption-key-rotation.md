@@ -129,8 +129,8 @@ moves `k1` to `k2`.
    run a dry run to confirm zero rows still use it, remove it from the keyring, and `secret put` again. Keep it in the offline
    backup while any catalog restore point that used it still exists.
 
-The scheduled path does not touch the KV cache: the cached value is the plaintext connection string and its password has not
-changed.
+The scheduled path does not touch the connections the Worker remembers: a tenant's password has not changed, so they still
+work.
 
 **Undo a phase.**
 
@@ -159,8 +159,8 @@ password through Neon, so the leaked connection strings stop working.
 4. After the run says `completed`, run `--dry-run` and confirm zero rows on old key ids, then **remove the old key from the
    keyring immediately** and `secret put`. There is no soak: the old key is compromised.
 
-What happens to tenants: their cached connection string (up to 5 minutes) holds the old password. The first query that is
-rejected makes the Worker drop the cache entry, re-read and decrypt the catalog value, and retry once, so at most one request per
+What happens to tenants: the connection string the Worker remembers (up to 60 seconds) holds the old password. The first query that is
+rejected makes the Worker forget it, re-read and decrypt the catalog value, and retry once, so at most one request per
 tenant needs that retry and none should surface an error.
 
 **If a run fails**
@@ -192,8 +192,7 @@ If the key or the catalog leaked, assume anything stored next to them could have
 - `CLERK_SECRET_KEY`, `CLERK_JWT_KEY`, `CLERK_WEBHOOK_SECRET` (Clerk dashboard)
 - `NEON_API_KEY` (it can reset any tenant password) and `CATALOG_DATABASE_URL` (the catalog database password)
 - any other secret in `.dev.vars` or set with `wrangler secret put` (payment, SMS and similar provider keys)
-- the KV cache `TENANT_CACHE`: it holds decrypted connection strings for up to 5 minutes and is **not** protected by this key.
-  An emergency rotation makes those cached passwords useless, since the passwords are reset.
+- connection strings are no longer stored in KV (spec 0007). The Worker keeps them only in memory, for up to 60 seconds.
 - Neon and Cloudflare account access: who has it, and any active API tokens.
 
 ## Things to confirm during the drills

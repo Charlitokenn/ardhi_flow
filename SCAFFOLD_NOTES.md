@@ -27,7 +27,7 @@ src/
     types.ts           # Env bindings + Hono context Variables
     middleware/
       clerk-auth.ts     # verifies Clerk session JWT, requires org_id claim
-      tenant-resolver.ts # org_id -> tenant Neon connection (KV cache -> catalog DB)
+      tenant-resolver.ts # org_id -> tenant Neon connection (60 s in memory -> catalog DB)
     routes/
       health.ts
       plots.ts          # example tenant-scoped route (list/create plots)
@@ -134,9 +134,13 @@ correct":
 - **No CORS config.** Fine today since the Worker serves both API and
   assets same-origin; becomes a real gap the moment a separate client
   (mobile app, marketing site) needs to call the API.
-- **No observability beyond Hono's basic request logger.** No structured
-  logging and no error tracking. Failed tenant setups do email the operator
+- **No error tracking on the Worker.** Each request writes one log line, and
+  errors carry a `requestId` you can search for (spec 0007), but nothing
+  collects or alerts on them. Failed tenant setups do email the operator
   (spec 0006).
+- **The `workers.dev` and preview addresses are still on (spec 0007, task 12).**
+  Turn them off in a second deploy, after checking that the Clerk and NextSMS
+  webhooks use `https://app.ardhiflow.cc`.
 - **`/api/health` doesn't check anything real** — it returns 200 without
   touching the catalog DB, KV, or R2.
 - **Encryption key rotation is built but not fully drilled.** Keys live in

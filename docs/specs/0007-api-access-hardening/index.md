@@ -1,7 +1,7 @@
 # 0007. Harden the login and tenant checks on every API request
 
 **Date**: 2026-12-27
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
@@ -241,25 +241,25 @@ The shared mobile client (`packages/api-client`) needs no change. It has no redi
 Ordered as Tracer Bullet: task 1 to 4 prove one thin path from the catalog to the screen, then later tasks thicken it.
 
 **Slice 1: a locked tenant is cut off, end to end**
-1. Add `apiError`, `app.onError`, `requestId` and `safeErrorInfo`, satisfies **AC-10**, **AC-11**
-2. Replace the KV connection cache with the 60 second in memory one, with the timed retry, `forgetTenant` and `refresh`. Update every caller, satisfies **AC-5**, **AC-6**, **AC-7**, **AC-9**
-3. Make `GET /api/workspace-status` always read the catalog, and switch the open app to the workspace screen on the two tenant codes, satisfies **AC-8**
-4. Test both middlewares through the Worker entry with real signed tokens, satisfies **AC-19**. Vitest runs in Node, so mock `hono-party` and `durable-objects/tenant-presence`, sign tokens with a throwaway RSA key, and stub `fetch` for Neon. Update `workspace-status.test.ts`, which relies on the KV cache and a mocked `verifyToken`
+1. [x] Add `apiError`, `app.onError`, `requestId` and `safeErrorInfo`, satisfies **AC-10**, **AC-11**
+2. [x] Replace the KV connection cache with the 60 second in memory one, with the timed retry, `forgetTenant` and `refresh`. Update every caller, satisfies **AC-5**, **AC-6**, **AC-7**, **AC-9**
+3. [x] Make `GET /api/workspace-status` always read the catalog, and switch the open app to the workspace screen on the two tenant codes, satisfies **AC-8**
+4. [x] Test both middlewares through the Worker entry with real signed tokens, satisfies **AC-19**. Vitest runs in Node, so mock `hono-party` and `durable-objects/tenant-presence`, sign tokens with a throwaway RSA key, and stub `fetch` for Neon. Update `workspace-status.test.ts`, which relies on the KV cache and a mocked `verifyToken`
 
 **Slice 2: login**
-5. Build `verifySession()` with the setup check, and use it in `clerkAuth()` and presence, satisfies **AC-1**, **AC-2**, **AC-3**
-6. Add the single retry, the session problem screen and the shared toasts, satisfies **AC-4**, **AC-10**
-7. Close requests to `/api/party/*` that are not sockets, and replace the request logger, satisfies **AC-11**, **AC-12**
+5. [x] Build `verifySession()` with the setup check, and use it in `clerkAuth()` and presence, satisfies **AC-1**, **AC-2**, **AC-3**
+6. [x] Add the single retry, the session problem screen and the shared toasts, satisfies **AC-4**, **AC-10**
+7. [x] Close requests to `/api/party/*` that are not sockets, and replace the request logger, satisfies **AC-11**, **AC-12**
 
 **Slice 3: permissions**
-8. Add `requireAdmin()`, apply the *Permissions* table, and add its test, satisfies **AC-14**, **AC-19**
-9. Add the comment rule, and drop `isDeleted` and `createdBy` from client input, satisfies **AC-15**, **AC-17**
-10. Add `useIsAdmin()` and the disabled actions with reasons, satisfies **AC-16**
+8. [x] Add `requireAdmin()`, apply the *Permissions* table, and add its test, satisfies **AC-14**, **AC-19**
+9. [x] Add the comment rule, and drop `isDeleted` and `createdBy` from client input, satisfies **AC-15**, **AC-17**
+10. [x] Add `useIsAdmin()` and the disabled actions with reasons, satisfies **AC-16**
 
 **Slice 4: limits and front door**
-11. Add the rate limit binding and middleware, satisfies **AC-13**
-12. Set the addresses and log settings in `wrangler.jsonc`, following the *Migration plan*, satisfies **AC-11**, **AC-18**
-13. Update the text of `tenant:admin lock` (`scripts/lib/tenant-admin-actions.ts` says 5 minutes) and the docs: `AGENTS.md` and `apps/web/AGENTS.md` (KV, permissions), both runbooks (60 seconds in place of 5 minutes, no KV copy), `SCAFFOLD_NOTES.md`, `context/architecture.md`, `context/library-docs.md`, the progress tracker and the UI registry, satisfies **AC-5**, **AC-6**, **AC-18**
+11. [x] Add the rate limit binding and middleware, satisfies **AC-13**
+12. [ ] Set the addresses and log settings in `wrangler.jsonc`, following the *Migration plan*, satisfies **AC-11**, **AC-18**
+13. [x] Update the text of `tenant:admin lock` (`scripts/lib/tenant-admin-actions.ts` says 5 minutes) and the docs: `AGENTS.md` and `apps/web/AGENTS.md` (KV, permissions), both runbooks (60 seconds in place of 5 minutes, no KV copy), `SCAFFOLD_NOTES.md`, `context/architecture.md`, `context/library-docs.md`, the progress tracker and the UI registry, satisfies **AC-5**, **AC-6**, **AC-18**
 
 ## Migration plan
 
