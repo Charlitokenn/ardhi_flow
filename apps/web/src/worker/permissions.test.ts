@@ -71,6 +71,32 @@ it('lists every write route (AC-19)', () => {
   expect([...written].sort()).toEqual(Object.keys(PERMISSIONS).sort())
 })
 
+describe('sign in (AC-1, AC-19)', () => {
+  const isPublic = (path: string) => path === '/api/health' || path.startsWith('/api/webhooks/')
+  const signedInRoutes = [...new Set(
+    routes.routes.filter((r) => r.method !== 'ALL').map((r) => `${r.method} ${r.path.replace(/\/$/, '')}`),
+  )].filter((route) => !isPublic(route.split(' ')[1]))
+
+  // Reads too, so a new route mounted outside the login chain fails here.
+  it.each(signedInRoutes)('%s needs a token', async (route) => {
+    const [method, path] = route.split(' ')
+    const res = await h.call(path.replace(/:\w+/g, 'x'), { method, token: null })
+    expect(res).toMatchObject({ status: 401, body: { code: 'missing_token' } })
+    expect(h.statements).toHaveLength(0)
+  })
+})
+
+describe('member routes (AC-14)', () => {
+  const memberRoutes = Object.entries(PERMISSIONS).filter(([, who]) => who === 'member').map(([route]) => route)
+
+  // The other half of the list: nobody made an everyday action admin only.
+  it.each(memberRoutes)('%s does not refuse a member', async (route) => {
+    const [method, path] = route.split(' ')
+    const res = await h.call(path.replace(':id', 'x'), { method, json: {}, ...asMember })
+    expect([401, 403]).not.toContain(res.status)
+  })
+})
+
 describe('admin routes (AC-14)', () => {
   const adminRoutes = Object.entries(PERMISSIONS).filter(([, who]) => who === 'admin').map(([route]) => route)
 
@@ -81,6 +107,15 @@ describe('admin routes (AC-14)', () => {
     expect(res).toMatchObject({ status: 403, body: { code: 'admin_only' } })
     expect(h.seen('tenant.test')).toHaveLength(0)
   })
+
+  it.each([['an unknown role', 'org:owner'], ['a role without its prefix', 'admin'], ['no role', undefined]])(
+    'treats %s as a member',
+    async (_name, org_role) => {
+      const res = await h.call('/api/payments/p1', { method: 'DELETE', token: signToken({ org_role }) })
+      expect(res).toMatchObject({ status: 403, body: { code: 'admin_only' } })
+      expect(h.seen('tenant.test')).toHaveLength(0)
+    },
+  )
 
   it('lets an admin through', async () => {
     h.state.tenant = () => ({ rows: [['p1']] })
@@ -119,14 +154,22 @@ describe('follow up comments (AC-15)', () => {
 
 describe('fields the client may not set (AC-17)', () => {
   it.each([
-    ['contacts', { fullName: 'Asha' }],
-    ['projects', { projectName: 'Mbezi' }],
-    ['plots', { plotNumber: '7' }],
-  ])('an edit of %s cannot delete the record', async (resource, fields) => {
-    await h.call(`/api/${resource}/x`, { method: 'PATCH', json: { ...fields, isDeleted: true }, ...asMember })
+    ['contacts', { fullName: 'Asha' }, asMember],
+    ['projects', { projectName: 'Mbezi' }, asMember],
+    ['plots', { plotNumber: '7' }, asMember],
+    ['accounts', { accountName: 'Main' }, {}],
+  ])('an edit of %s cannot delete the record', async (resource, fields, who) => {
+    await h.call(`/api/${resource}/x`, { method: 'PATCH', json: { ...fields, isDeleted: true }, ...who })
     const [update] = h.seen('tenant.test')
     expect(update.query).toMatch(/^update/)
     expect(update.query.slice(0, update.query.indexOf(' where '))).not.toContain('is_deleted')
+  })
+
+  it('an edit of a contract cannot change who made it', async () => {
+    await h.call('/api/contracts/x', { method: 'PATCH', json: { createdBy: 'user_9' } })
+    const [update] = h.seen('tenant.test')
+    expect(update.query).toMatch(/^update/)
+    expect(update.params).not.toContain('user_9')
   })
 
   it.each([

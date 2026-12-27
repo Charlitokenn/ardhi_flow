@@ -47,7 +47,7 @@ const keyringJson = JSON.stringify({
 export const tenantUrl = (password = 'pw') => `postgres://u:${password}@tenant.test/db`
 
 export async function createHarness() {
-  const store = async (url: string) => encryptConnectionString(url, parseKeyring(keyringJson), ORG)
+  const store = async (url: string, orgId = ORG) => encryptConnectionString(url, parseKeyring(keyringJson), orgId)
   const statements: Statement[] = []
   const kvPut = vi.fn(async () => undefined)
   const state = {

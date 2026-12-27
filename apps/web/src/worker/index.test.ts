@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import worker from './index'
 import { createHarness, ORG, signToken, strangerKeys, tenantUrl } from './test/worker-harness'
 
 const party = vi.hoisted(() => ({ reached: vi.fn() }))
@@ -27,6 +28,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+// Changes what a token says but keeps its old signature.
+const swapClaims = (token: string, claims: Record<string, unknown>) => {
+  const [header, payload, signature] = token.split('.')
+  return `${header}.${encode({ ...JSON.parse(Buffer.from(payload, 'base64url').toString()), ...claims })}.${signature}`
+}
+const unsigned = (token: string) => `${encode({ alg: 'none', typ: 'JWT', kid: 'ins_test' })}.${token.split('.')[1]}.`
+
 describe('login check', () => {
   it('lets a signed token through to its own tenant database (AC-1)', async () => {
     const { status, body } = await h.call('/api/payments')
@@ -40,6 +49,10 @@ describe('login check', () => {
     ['no token', null, 401, 'missing_token'],
     ['a forged signature', () => signToken({}, strangerKeys.privateKey), 401, 'invalid_token'],
     ['an expired token', () => signToken({ exp: 1_000 }), 401, 'invalid_token'],
+    ['a token that is not valid yet', () => signToken({ nbf: Math.floor(Date.now() / 1000) + 3600 }), 401, 'invalid_token'],
+    ['text that is not a token', () => 'nonsense', 401, 'invalid_token'],
+    ['an organization swapped in after signing', () => swapClaims(signToken(), { org_id: 'org_2' }), 401, 'invalid_token'],
+    ['a token that says it needs no signature', () => unsigned(signToken()), 401, 'invalid_token'],
     ['no user', () => signToken({ sub: undefined }), 401, 'invalid_token'],
     ['another web address', () => signToken({ azp: 'https://evil.test' }), 401, 'invalid_token'],
     ['a pending session', () => signToken({ sts: 'pending' }), 403, 'no_organization'],
@@ -73,6 +86,61 @@ describe('login check', () => {
 })
 
 describe('tenant access', () => {
+  it('never opens one organization with the remembered connection of another (AC-5)', async () => {
+    const opened: string[] = []
+    h.state.tenant = (_statement, connection) => {
+      opened.push(connection)
+      return { rows: [] }
+    }
+    await h.call('/api/payments')
+
+    h.state.connection = await h.store(tenantUrl('second'), 'org_second')
+    const second = { token: signToken({ org_id: 'org_second' }) }
+    expect((await h.call('/api/payments', second)).status).toBe(200)
+    expect(h.seen('catalog.test').at(-1)?.params).toContain('org_second')
+
+    // Both are remembered now, and each still gets its own.
+    await h.call('/api/payments')
+    await h.call('/api/payments', second)
+    expect(opened).toEqual([tenantUrl(), tenantUrl('second'), tenantUrl(), tenantUrl('second')])
+  })
+
+  it('refuses a stored connection that was copied from another organization', async () => {
+    // h.state.connection was stored for ORG.
+    const res = await h.call('/api/payments', { token: signToken({ org_id: 'org_copy' }) })
+    expect(res).toMatchObject({ status: 500, body: { code: 'server_config' } })
+    expect(h.seen('tenant.test')).toHaveLength(0)
+  })
+
+  it('takes the organization from the token, never from the request (AC-1)', async () => {
+    await h.call('/api/payments?orgId=org_9&org_id=org_9', { headers: { 'x-org-id': 'org_9' } })
+    expect(h.seen('catalog.test')).toHaveLength(1)
+    expect(h.seen('catalog.test')[0].params).toContain(ORG)
+    expect(h.seen('catalog.test')[0].params).not.toContain('org_9')
+  })
+
+  it('counts the 60 seconds from before a slow catalog read (AC-5)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { connection } = h.state
+    h.state.catalog = () => {
+      vi.advanceTimersByTime(4_000)
+      return { rows: [['active', connection]] }
+    }
+    expect((await h.call('/api/payments')).status).toBe(200)
+
+    h.state.catalog = null
+    h.state.status = 'suspended'
+    vi.advanceTimersByTime(57_000)
+    expect((await h.call('/api/payments')).status).toBe(409)
+  })
+
+  it('answers server_config when the keyring cannot be used, without naming why', async () => {
+    Object.assign(h.env, { TENANT_CONN_KEYRING: '{"broken' })
+    const res = await h.call('/api/payments')
+    expect(res).toMatchObject({ status: 500, body: { code: 'server_config', error: 'Something is wrong on our side' } })
+    expect(h.statements).toHaveLength(0)
+  })
+
   it('cuts a locked tenant off within 60 seconds (AC-5), without KV (AC-6)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     expect((await h.call('/api/payments')).status).toBe(200)
@@ -124,6 +192,49 @@ describe('tenant access', () => {
     const reads = h.seen('catalog.test').length
     expect((await h.call('/api/payments')).status).toBe(200)
     expect(h.seen('catalog.test')).toHaveLength(reads)
+  })
+})
+
+describe('SMS work that has no signed in user', () => {
+  const deliver = async (queue: string) => {
+    const message = { body: { orgId: ORG, campaignId: crypto.randomUUID(), batchRef: 'c1-0' }, ack: vi.fn(), retry: vi.fn() }
+    await worker.queue({ queue, messages: [message] } as unknown as Parameters<typeof worker.queue>[0], h.env)
+    return message
+  }
+  const report = async () => {
+    Object.assign(h.env.TENANT_CACHE, { get: async () => ORG })
+    return h.call('/api/webhooks/nextsms/some-key', { method: 'POST', token: null, json: { token: 't', messageId: '1', status: 'DELIVERED' } })
+  }
+
+  it.each(['sms-send', 'sms-send-dlq', 'sms-sweep'])('%s never opens the database of a locked tenant (AC-5)', async (queue) => {
+    h.state.status = 'suspended'
+    const message = await deliver(queue)
+    expect(message.ack).toHaveBeenCalledTimes(1)
+    expect(message.retry).not.toHaveBeenCalled()
+    expect(h.seen('tenant.test')).toHaveLength(0)
+  })
+
+  it('a delivery report for a locked tenant is accepted and ignored (AC-5)', async () => {
+    h.state.status = 'suspended'
+    expect((await report()).status).toBe(200)
+    expect(h.seen('tenant.test')).toHaveLength(0)
+  })
+
+  it.each([
+    ['sms-send', [{ delaySeconds: 120 }]],
+    ['sms-send-dlq', [{ delaySeconds: 300 }]],
+    ['sms-sweep', []],
+  ])('%s tries again later when the catalog is down, and marks nothing failed (AC-7)', async (queue, retryWith) => {
+    h.state.catalog = () => ({ status: 503, text: 'down' })
+    const message = await deliver(queue)
+    expect(message.retry.mock.calls).toEqual([retryWith])
+    expect(message.ack).not.toHaveBeenCalled()
+    expect(h.seen('tenant.test')).toHaveLength(0)
+  })
+
+  it('a delivery report gets 503 when the catalog is down (AC-7)', async () => {
+    h.state.catalog = () => ({ status: 503, text: 'down' })
+    expect((await report()).status).toBe(503)
   })
 })
 
@@ -181,6 +292,15 @@ describe('presence address (AC-12)', () => {
 })
 
 describe('rate limit (AC-13)', () => {
+  it('is checked after the login and before the tenant lookup', async () => {
+    await h.call('/api/payments', { token: null })
+    expect(h.env.API_RATE_LIMITER.limit).not.toHaveBeenCalled()
+
+    h.state.limit = async () => ({ success: false })
+    expect((await h.call('/api/payments')).status).toBe(429)
+    expect(h.statements).toHaveLength(0)
+  })
+
   it('counts per user, refuses above the limit, and fails open', async () => {
     await h.call('/api/payments')
     expect(h.env.API_RATE_LIMITER.limit).toHaveBeenCalledWith({ key: 'user_1' })
@@ -195,6 +315,10 @@ describe('rate limit (AC-13)', () => {
     h.state.limit = async () => { throw new Error('limiter down') }
     expect((await h.call('/api/payments')).status).toBe(200)
   })
+})
+
+it('answers an unknown address in the same shape (AC-10)', async () => {
+  expect(await h.call('/api/nothing-here')).toMatchObject({ status: 404, body: { code: 'not_found', requestId: expect.any(String) } })
 })
 
 it('health stays public', async () => {

@@ -70,7 +70,7 @@ code in `src/worker/middleware/clerk-auth.ts`, `src/worker/middleware/tenant-res
     - [x] Admin and author rules, locked down fields, disabled actions (AC-14 to AC-17, AC-19)
     - [x] Rate limit, one front door, log settings, docs (AC-5, AC-6, AC-11, AC-13, AC-18)
 - [x] Verify it: `/check verify auth and tenant scoped API middleware`
-- [ ] Test it: `/test auth and tenant scoped API middleware`
+- [x] Test it: `/test auth and tenant scoped API middleware`
 
 ### 3. App shell and routing · existing
 
