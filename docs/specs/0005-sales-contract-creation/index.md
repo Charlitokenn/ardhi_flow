@@ -3,6 +3,8 @@
 **Date**: 2026-10-29
 **Status**: In Progress
 
+> Changed in part by [spec 0009](../0009-downpayment-inside-contract-term/index.md) (2026-12-28): the downpayment counts as one of the term's payments, a cash purchase is due on the start date, and the review step shows one schedule for the whole contract. Where the two disagree, 0009 wins.
+
 ## Summary
 
 Staff will be able to press "New Contract" on the Sales page, walk through a four step form, and save a sale in one go. The sale covers one or more plots from one project, and the app builds each plot's monthly installment schedule and the agent's commission payouts for them. A plot's price comes from a new price per sqm stored on the plot, and staff can still adjust the agreed price when they sign. The save is all or nothing (one batched database transaction), so a failed or double sale never leaves half a contract behind.
