@@ -118,4 +118,5 @@ Files changed: `packages/shared-schema/src/types/contracts.ts` (`monthlyInstallm
 Decisions: the term is the total number of payments on both plans, a cash purchase is flat rate with a term of 1 due on the start date, and older contracts keep their schedule. Count installment rows when you need the real number of payments, because `term_months` left the downpayment out on older contracts.
 Checked: the spec's worked examples, the sheet in a component run, and `seed-tenant-pg.ts` on a local Postgres. Verified on the dev tenant the same day: all 12 criteria met.
 Fixed after the check (a spec 0005 bug): typing a term such as 12 cut the commission payout to 1 month, because the sheet lowered it on every keystroke. It now does that on arriving at the commission step. Test: `new-contract-sheet.test.tsx`.
-Next: `/test downpayment inside the contract term`, and release it before plot rates are set (feature 21).
+Tests: `contract-plan.test.ts` (the shared rule), `routes/contracts.test.ts`, `new-contract-sheet.test.tsx`, `view-contact-form.test.tsx`. The seed scripts (AC-11) have no automated test.
+Next: `/check review downpayment inside the contract term`, and release it before plot rates are set (feature 21).
