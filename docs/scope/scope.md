@@ -28,7 +28,7 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | 9  | Expenses                              | Slice 2    | in-progress |
 | 10 | SMS messaging (NextSMS)               | Slice 3    | in-progress |
 | 11 | Dashboard and Reports                 | Slice 4    | in-progress |
-| 12 | Tenant subscription billing           | Slice 5    | planned     |
+| 12 | Tenant subscription billing           | Slice 5    | in-progress |
 | 13 | Migration fan out for live tenants    | Hardening  | existing    |
 | 14 | Provisioning lifecycle completeness   | Hardening  | in-progress |
 | 15 | R2 wiring for tenant files            | Hardening  | planned     |
@@ -48,6 +48,7 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | 29 | Unpaid workspace grace and read only  | Slice 5    | planned     |
 | 30 | Plan limits and feature access        | Slice 5    | planned     |
 | 31 | Billing reminders and PDF invoices    | Slice 5    | planned     |
+| 32 | Marketing site prices and trial       | Slice 5    | planned     |
 
 ## Foundations
 
@@ -285,21 +286,28 @@ placeholders.
 
 ## Slice 5: Tenant subscription billing
 
-### 12. Tenant subscription billing · needs a decision · GA
+### 12. Tenant subscription billing · in-progress · GA
 
 Give every organization a real ArdhiFlow subscription: a plan, a free trial, a renewal date and invoices. In the first
 version the customer pays you by bank or mobile money, outside the app, and you confirm the payment. An org admin sees
 it all on a billing page. This feature only records and shows the subscription; features 29 and 30 act on it.
-**Done when:** a new organization starts on a trial, an org admin sees their plan, days left and invoices on a billing
-page in the nav, and you can set a plan, issue an invoice and mark it paid, which moves the renewal date forward.
+**Done when:** a new organization starts on a trial, an org admin sees their plan, days left and invoices on a Billing
+page in the organization settings window, and you can set a plan, issue an invoice and mark it paid, which moves the
+renewal date forward.
+spec: [0008](../specs/0008-tenant-subscription-billing/index.md)
 
-To settle in the spec: plan names, prices, trial length and billing period, where subscription records live, how
-organizations that already exist are moved onto a plan, how an admin asks to change plan, and how you confirm a payment
-before the operator admin portal (feature 28) exists.
-The old billing component kit was deleted on 2026-08-30, so only sample plan data is left.
-
-- [ ] Design it (spec): `/architect tenant subscription billing`
-  code in `src/client/lib/billingsdk-config.ts` (sample data only)
+- [x] Design it (spec): [0008](../specs/0008-tenant-subscription-billing/index.md)
+- [ ] Build it: `/develop tenant subscription billing`
+    - [ ] Trial for every organization, shown on the Billing page (AC-1 to AC-5, AC-9, AC-14, AC-17)
+    - [ ] Pick a plan, get an invoice, and confirm a payment with `billing:admin` (AC-3, AC-5 to AC-7, AC-10 to AC-13,
+      AC-17, AC-18, AC-20, AC-25)
+    - [ ] Automatic renewals, the rest of the command, and restore (AC-8 to AC-10, AC-13, AC-14, AC-19 to AC-22, AC-26)
+    - [ ] "I have paid", the email to you, and support chat (AC-15, AC-16, AC-23, AC-24)
+    - [ ] Billing runbook and docs (AC-18, AC-20)
+- [ ] Verify it: `/check verify tenant subscription billing`
+- [ ] Test it: `/test tenant subscription billing`
+- [ ] Review it (fresh model): `/check review tenant subscription billing`
+- [ ] Document it: `/document tenant subscription billing`
 
 ### 29. Unpaid workspace grace and read only · needs a decision · GA
 
@@ -334,6 +342,17 @@ their invoices and receipts. Needs feature 12.
 invoice or receipt downloads as a correct PDF.
 
 - [ ] Design it (spec): `/architect billing reminders and pdf invoices`
+
+### 32. Marketing site prices and trial · from spec 0008
+
+The marketing site still shows RareBooks plans, features and prices, and trials of 2 and 4 days. Replace them with the
+three ArdhiFlow plans and the 30 day trial. Needs your final prices.
+**Done when:** the plans, prices and trial length on the marketing site match what the app offers, before billing goes
+live.
+
+- [ ] Build it: `/develop marketing site prices and trial`
+- [ ] Verify it: `/check verify marketing site prices and trial`
+- [ ] Test it: `/test marketing site prices and trial`
 
 ## Hardening
 
