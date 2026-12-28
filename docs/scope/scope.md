@@ -50,7 +50,7 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | 31 | Billing reminders and PDF invoices    | Slice 5    | planned     |
 | 32 | Marketing site prices and trial       | Slice 5    | planned     |
 | 33 | Contract level statement and letter   | Slice 1    | planned     |
-| 34 | Downpayment inside the contract term  | Slice 1    | planned     |
+| 34 | Downpayment inside the contract term  | Slice 1    | in-progress |
 
 ## Foundations
 
@@ -216,18 +216,29 @@ plot still owes money, and a contract with one plot still reads correctly.
 
 - [ ] Design the combined documents (spec): `/architect contract level statement and letter`
 
-### 34. Downpayment inside the contract term · needs a decision · GA
+### 34. Downpayment inside the contract term · in-progress · GA
 
 Two changes to the New Contract sheet. First, the downpayment counts as one of the payments in the term: 12 months with a
 downpayment means the downpayment plus 11 equal installments, 12 payments in all, where today it makes 13. The
 installments split what is left after the downpayment is taken from the contract value. Second, the review step shows one
-combined schedule for the whole contract instead of one per plot. This changes AC-7 and AC-9 in spec 0005. Still to
-settle: a downpayment plan with a term of 1 month (no installments left), and where rounding shillings land.
+combined schedule for the whole contract instead of one per plot. Decided 2026-12-28: a cash purchase is flat rate with a
+term of 1, due on the start date, a downpayment plan needs at least 2 months, and rounding shillings land on the last
+installment. This changes AC-5, AC-7, AC-9 and AC-11 in spec 0005. Release it before plot rates are set (feature 21).
 **Done when:** a 12 month downpayment contract previews and stores the downpayment plus 11 installments that add up to the
-contract value, flat rate contracts are unchanged, schedules already saved are not touched, and a contract with several
-plots shows one schedule in review whose rows sum all its plots.
+contract value, a cash purchase is one payment due on the start date, other flat rate contracts are unchanged, schedules
+already saved are not touched, and a contract with several plots shows one schedule in review whose rows sum all its plots.
+spec: [0009](../specs/0009-downpayment-inside-contract-term/index.md)
 
-- [ ] Design the schedule change (spec): `/architect downpayment inside the contract term`
+- [x] Design the schedule change (spec): [0009](../specs/0009-downpayment-inside-contract-term/index.md)
+- [ ] Build it: `/develop downpayment inside the contract term`
+    - [ ] Shared schedule rule: downpayment inside the term, cash purchase due date, term check, combined schedule (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-8, AC-10)
+    - [ ] Review step: plot price list and one schedule for the whole contract (AC-7, AC-8)
+    - [ ] Terms step: live payment summary and term check (AC-5, AC-9)
+    - [ ] Seed scripts and the payment count on the client statement (AC-11, AC-12)
+- [ ] Verify it: `/check verify downpayment inside the contract term`
+- [ ] Test it: `/test downpayment inside the contract term`
+- [ ] Review it (fresh model): `/check review downpayment inside the contract term`
+- [ ] Document it: `/document changelog`
 
 ## Slice 2: Commission and expense tracking
 
