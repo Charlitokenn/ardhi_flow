@@ -71,7 +71,7 @@ code in `src/worker/middleware/clerk-auth.ts`, `src/worker/middleware/tenant-res
     - [x] Rate limit, one front door, log settings, docs (AC-5, AC-6, AC-11, AC-13, AC-18)
     - [x] Hide actions a role does not allow, in place of showing them disabled (AC-15, AC-16)
 - [ ] Verify it: `/check verify auth and tenant scoped API middleware` (done 2026-12-27, open again for AC-16)
-- [ ] Test it: `/test auth and tenant scoped API middleware` (done 2026-12-27, open again for AC-16)
+- [x] Test it: `/test auth and tenant scoped API middleware`
 - [x] Review it: `/check review auth and tenant scoped API middleware`
 - [ ] Document it: `/document changelog`
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // What a member and an admin can see to do, table by table (spec 0007, AC-16).
 import {beforeEach, describe, expect, it, vi} from "vitest"
-import {type ReactNode} from "react"
+import {cloneElement, type ReactElement} from "react"
 import {render, screen, within} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
@@ -38,6 +38,7 @@ const lists: Record<string, unknown[]> = {
     "/api/message-templates": [
         {id: "t-1", name: "Reminder", type: "GENERAL", channel: "SMS", body: "Habari", isActive: true, isDefault: false},
         {id: "t-2", name: "Old one", type: "GENERAL", channel: "SMS", body: "Habari", isActive: false, isDefault: false},
+        {id: "t-3", name: "Built in", type: "GENERAL", channel: "SMS", body: "Habari", isActive: true, isDefault: true},
     ],
 }
 const plot = {
@@ -57,17 +58,24 @@ beforeEach(() => {
     }))
 })
 
-async function open(grid: ReactNode, role: string) {
+async function open(grid: ReactElement, role: string) {
     auth.role = role
     const user = userEvent.setup()
-    render(
-        <QueryClientProvider client={new QueryClient()}>
-            <TooltipProvider>{grid}</TooltipProvider>
-        </QueryClientProvider>,
+    const client = new QueryClient()
+    const page = () => (
+        <QueryClientProvider client={client}>
+            <TooltipProvider>{cloneElement(grid)}</TooltipProvider>
+        </QueryClientProvider>
     )
+    const {rerender} = render(page())
+    // Clerk redraws the page with the new role, without a reload.
+    const changeRole = (next: string) => {
+        auth.role = next
+        rerender(page())
+    }
     // Rows are drawn as placeholders until the data is in.
     await vi.waitFor(() => expect(within(screen.getAllByRole("row")[1]).getAllByRole("button").length).toBeGreaterThan(0))
-    return {user, row: screen.getAllByRole("row")[1]}
+    return {user, changeRole, row: screen.getAllByRole("row")[1]}
 }
 const names = (elements: HTMLElement[]) => elements.map((e) => e.textContent?.trim())
 
@@ -124,7 +132,49 @@ describe("the Active column of message templates", () => {
     it("is a switch for an admin", async () => {
         await open(<MessageTemplatesDataGrid/>, "org:admin")
 
-        expect(screen.getAllByRole("switch").map((s) => s.getAttribute("aria-checked")).sort()).toEqual(["false", "true"])
+        expect(screen.getAllByRole("switch").map((s) => s.getAttribute("aria-checked")).sort()).toEqual(["false", "true", "true"])
+    })
+})
+
+describe("the message template row menu", () => {
+    it.each([
+        ["org:member", "a template of ours", "Reminder", ["Preview"], 0],
+        ["org:member", "a default template", "Built in", ["Preview"], 0],
+        ["org:admin", "a template of ours", "Reminder", ["Preview", "Edit", "Duplicate", "Delete"], 1],
+        // A default one can be copied, never changed.
+        ["org:admin", "a default template", "Built in", ["Preview", "Duplicate"], 0],
+    ])("offers %s, on %s (%s), exactly %j", async (role, _kind, name, items, separators) => {
+        const {user} = await open(<MessageTemplatesDataGrid/>, role)
+        const row = screen.getByText(name).closest("tr")!
+        await user.click(within(row).getByRole("button", {name: "Template actions"}))
+
+        expect(names(await screen.findAllByRole("menuitem"))).toEqual(items)
+        expect(within(screen.getByRole("menu")).queryAllByRole("separator")).toHaveLength(separators)
+    })
+})
+
+describe("a role that changes while the table is open", () => {
+    it("takes Delete out of the bulk bar, and keeps the selection", async () => {
+        const {user, row, changeRole} = await open(<ContactsDataGrid/>, "org:admin")
+        await user.click(within(row).getByRole("checkbox"))
+        expect(await screen.findByRole("button", {name: "Delete"})).toBeInTheDocument()
+
+        changeRole("org:member")
+
+        expect(screen.queryByRole("button", {name: "Delete"})).not.toBeInTheDocument()
+        expect(screen.getByRole("button", {name: /^Export/})).toBeInTheDocument()
+        expect(screen.getByText("1 selected")).toBeInTheDocument()
+    })
+
+    it("turns the template switches into badges, and back", async () => {
+        const {changeRole} = await open(<MessageTemplatesDataGrid/>, "org:admin")
+        const switches = screen.getAllByRole("switch").length
+
+        changeRole("org:member")
+        expect(screen.queryByRole("switch")).not.toBeInTheDocument()
+
+        changeRole("org:admin")
+        expect(screen.getAllByRole("switch")).toHaveLength(switches)
     })
 })
 
