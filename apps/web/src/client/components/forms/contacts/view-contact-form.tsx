@@ -86,7 +86,9 @@ function deriveContractFinancials(
     return {
         plotSize: thousandSeparator(plotSizeRaw),
         plotSizeRaw,
-        duration: contract?.termMonths ?? 0,
+        // Counted from this plot's schedule, downpayment included: on older
+        // contracts `termMonths` left the downpayment out (spec 0009, AC-12).
+        duration: contract?.installments.length || (contract?.termMonths ?? 0),
         contractValue,
         pricePerSqm,
         totalPayments,

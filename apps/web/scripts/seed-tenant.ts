@@ -8,6 +8,8 @@ import {eq, inArray} from 'drizzle-orm'
 import {decryptConnectionString, parseKeyring} from '../src/worker/lib/crypto'
 import {tenantProjects} from '../drizzle/catalog/schema'
 import * as schema from '../drizzle/tenant/schema'
+// Straight from the file: the package's index doesn't load under tsx.
+import {monthlyInstallmentCount} from '../../../packages/shared-schema/src/types/contracts'
 import {isFetchNetworkError, printFetchNetworkErrorHint} from './lib/network-error-hint'
 
 // Node's fetch (undici) prefers IPv6 by default. On networks where IPv6 is
@@ -316,7 +318,7 @@ async function main() {
     // Round, realistic monthly installment amounts (TZS). The schedule is
     // built top-down from one of these instead of picking a random total and
     // dividing it — that's what guarantees every contract tallies exactly:
-    //   downpaymentAmount + (monthlyAmt * termMonths) === totalContractValue
+    //   downpaymentAmount + (monthlyAmt * monthlyCount) === totalContractValue
     // for every single contract, with no floor()/rounding remainder.
     const MONTHLY_AMOUNT_OPTIONS = [500_000, 750_000, 1_000_000, 1_250_000, 1_500_000, 2_000_000, 2_500_000] as const
 
@@ -338,7 +340,9 @@ async function main() {
 
         // --- Build the schedule top-down so it always tallies exactly ---
         const monthlyAmt = randomElement(MONTHLY_AMOUNT_OPTIONS)
-        const financedAmount = monthlyAmt * termMonths
+        // The downpayment is one of the term's payments (spec 0009).
+        const monthlyCount = monthlyInstallmentCount(purchasePlan, termMonths)
+        const financedAmount = monthlyAmt * monthlyCount
         const downpaymentMonths = purchasePlan === 'DOWNPAYMENT' ? randomInt(2, 6) : 0
         const downpaymentAmount = monthlyAmt * downpaymentMonths
         const totalContractValue = downpaymentAmount + financedAmount
@@ -396,7 +400,7 @@ async function main() {
         // Only the most recent past-due month is ever left unpaid/partial
         // (the "missed" installment for a DELINQUENT contract) — everything
         // before it is paid, everything after it isn't due yet.
-        const installmentMonths = Array.from({length: termMonths}, (_, idx) => idx + 1).map((m) => {
+        const installmentMonths = Array.from({length: monthlyCount}, (_, idx) => idx + 1).map((m) => {
             const dueDate = addMonths(startDate, m)
             return {m, dueDate, isPastDue: new Date(dueDate) <= today}
         })

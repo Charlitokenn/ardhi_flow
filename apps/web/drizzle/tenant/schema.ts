@@ -271,7 +271,9 @@ export const plotSaleContracts = pgTable(
 
         startDate: date('start_date').notNull(),
 
-        // Number of *monthly* installments (excluding any upfront downpayment installment)
+        // Total number of payments, the downpayment included (spec 0009). On
+        // DOWNPAYMENT contracts made before that spec it left the downpayment
+        // out, so count the installment rows when you need the real number.
         termMonths: integer('term_months').notNull(),
 
         totalContractValue: numeric('total_contract_value').notNull(),

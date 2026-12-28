@@ -2,7 +2,8 @@ import { z } from "zod"
 
 // Sale contract maths shared by the Worker (what is stored) and the New
 // Contract sheet (what is previewed), so the two can never disagree (AC-7).
-// See docs/specs/0005-sales-contract-creation, Schedule and commission rules.
+// See docs/specs/0009-downpayment-inside-contract-term for the schedule rules,
+// and docs/specs/0005-sales-contract-creation for commission and the rest.
 //
 // Money is whole TZS held as plain integers. Dates are `YYYY-MM-DD` strings
 // with no time zone maths: a due date is a calendar day, not an instant.
@@ -120,6 +121,22 @@ export function startDateWindow(today: string): { min: string; max: string } {
   }
 }
 
+// ── term rules ──────────────────────────────────────────────────────────────
+
+// The term counts every payment, and a downpayment is the first of them, so
+// it leaves one fewer monthly installment (spec 0009). For new contracts only:
+// on older ones, count the stored installment rows instead.
+export function monthlyInstallmentCount(purchasePlan: PurchasePlan, termMonths: number): number {
+  return purchasePlan === "DOWNPAYMENT" ? termMonths - 1 : termMonths
+}
+
+// Why this plan can't have this term, or null when it can (spec 0009, AC-5).
+export function termPlanIssue(purchasePlan: PurchasePlan, termMonths: number): string | null {
+  return purchasePlan === "DOWNPAYMENT" && termMonths === 1
+    ? "For a cash purchase, pick Flat rate with a term of 1"
+    : null
+}
+
 // ── request body (POST /api/contracts) ──────────────────────────────────────
 
 const wholeNumber = (label: string, min: number, max: number) =>
@@ -166,6 +183,8 @@ export const createContractBodySchema = z
     if (body.purchasePlan === "DOWNPAYMENT" && body.downpaymentPercent == null) {
       ctx.addIssue({ code: "custom", path: ["downpaymentPercent"], message: "Downpayment percent is required" })
     }
+    const termIssue = termPlanIssue(body.purchasePlan, body.termMonths)
+    if (termIssue) ctx.addIssue({ code: "custom", path: ["termMonths"], message: termIssue })
     // Commission fields only count when an agent is set (AC-6).
     if (body.salesAgentContactId) {
       if (body.commissionPercent == null) {
@@ -238,6 +257,8 @@ export interface ContractPlanIssue {
 
 export interface ContractPlan {
   plots: PlannedPlot[]
+  // The whole contract: each installment number once, summed over every plot.
+  schedule: PlannedInstallment[]
   totalContractValue: number
   downpaymentPercent: number | null
   downpaymentAmount: number
@@ -257,30 +278,44 @@ export function buildContractPlan(input: ContractPlanInput): ContractPlan {
   const issues: ContractPlanIssue[] = []
   const plotIssues: ContractPlanIssue[] = []
 
+  const termIssue = termPlanIssue(purchasePlan, term)
+  if (termIssue) issues.push({ path: "termMonths", message: termIssue })
+  const count = monthlyInstallmentCount(purchasePlan, term)
+  const isCashPurchase = purchasePlan === "FLAT_RATE" && term === 1
+
+  // The installment numbers and due dates every plot shares. Left empty when
+  // the term doesn't fit the plan, since there is nothing to split over.
+  const slots: { installmentNo: number; dueDate: string }[] = []
+  if (!termIssue) {
+    if (downpaymentPercent != null) slots.push({ installmentNo: 0, dueDate: startDate })
+    for (let n = 1; n <= count; n++) {
+      slots.push({ installmentNo: n, dueDate: isCashPurchase ? startDate : addMonthsClamped(startDate, n) })
+    }
+  }
+
   const plots = input.plots.map((plot, index): PlannedPlot => {
     const price = plot.allocatedValue
     const downpayment = downpaymentPercent != null ? percentOf(price, downpaymentPercent) : 0
     const financed = price - downpayment
     const path = `plots.${index}.allocatedValue`
 
+    if (termIssue) return { plotId: plot.plotId, allocatedValue: price, downpayment, financed, installments: [] }
+
     if (downpaymentPercent != null && downpayment < 1) {
       plotIssues.push({ path, message: "The downpayment on this plot rounds to 0 shillings" })
-    } else if (financed < term) {
-      plotIssues.push({ path, message: `This price leaves an installment under 1 shilling over ${term} months` })
-    }
-
-    const installments: PlannedInstallment[] = []
-    if (downpaymentPercent != null) {
-      installments.push({ installmentNo: 0, dueDate: startDate, amount: downpayment })
-    }
-    const base = Math.floor(financed / term)
-    for (let n = 1; n <= term; n++) {
-      installments.push({
-        installmentNo: n,
-        dueDate: addMonthsClamped(startDate, n),
-        amount: n === term ? financed - base * (term - 1) : base,
+    } else if (financed < count) {
+      plotIssues.push({
+        path,
+        message: `This price leaves an installment under 1 shilling over ${count} ${count === 1 ? "installment" : "installments"}`,
       })
     }
+
+    const base = Math.floor(financed / count)
+    const amountOf = (n: number) => {
+      if (n === 0) return downpayment
+      return n === count ? financed - base * (count - 1) : base
+    }
+    const installments = slots.map((slot): PlannedInstallment => ({ ...slot, amount: amountOf(slot.installmentNo) }))
     return { plotId: plot.plotId, allocatedValue: price, downpayment, financed, installments }
   })
 
@@ -289,6 +324,11 @@ export function buildContractPlan(input: ContractPlanInput): ContractPlan {
   } else {
     issues.push(...plotIssues)
   }
+
+  const schedule = slots.map((slot, index): PlannedInstallment => ({
+    ...slot,
+    amount: plots.reduce((sum, plot) => sum + plot.installments[index].amount, 0),
+  }))
 
   const totalContractValue = plots.reduce((sum, plot) => sum + plot.allocatedValue, 0)
   const downpaymentAmount = plots.reduce((sum, plot) => sum + plot.downpayment, 0)
@@ -320,6 +360,7 @@ export function buildContractPlan(input: ContractPlanInput): ContractPlan {
 
   return {
     plots,
+    schedule,
     totalContractValue,
     downpaymentPercent,
     downpaymentAmount,

@@ -5,17 +5,21 @@ import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query"
 import {usePostHog} from "posthog-js/react"
 import {toast} from "sonner"
 import {
+    addMonthsClamped,
     buildContractPlan,
     CONTRACT_MAX_PLOTS,
     CONTRACT_MAX_TERM_MONTHS,
     type ContractPlan,
     createContractBodySchema,
+    isIsoDate,
     issuesToFields,
     listPrice,
+    monthlyInstallmentCount,
     percentOf,
     plotSizeUsed,
     type PurchasePlan,
     startDateWindow,
+    termPlanIssue,
     todayInContractTimeZone,
 } from "@ardhiflow/shared-schema"
 import {apiClient} from "@/lib/api.ts"
@@ -70,7 +74,8 @@ import {ApiError, toastError} from "@/lib/api-error.ts"
 // The New Contract flow: four steps, one atomic POST /api/contracts. The
 // preview on step 4 comes from the same buildContractPlan the Worker stores
 // with, so what you see is what is saved. See
-// docs/specs/0005-sales-contract-creation.
+// docs/specs/0005-sales-contract-creation, and
+// docs/specs/0009-downpayment-inside-contract-term for the schedule.
 
 // Same sentinel as AddEditContactForm: Radix `Select.Item` rejects "".
 const UNSET = "UNSET"
@@ -207,6 +212,27 @@ function formatDate(isoDate: string): string {
     })
 }
 
+const countOf = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`
+
+// The line under the term field: how many payments these terms make (spec
+// 0009, AC-9). Null until there is a plan and a term in range.
+function termSummary(values: Pick<FormValues, "purchasePlan" | "termMonths" | "startDate">): string | null {
+    const {purchasePlan, startDate} = values
+    const term = toNumber(values.termMonths)
+    if (!purchasePlan || !Number.isInteger(term) || term < 1 || term > CONTRACT_MAX_TERM_MONTHS) return null
+
+    const issue = termPlanIssue(purchasePlan, term)
+    if (issue) return issue
+
+    const hasDate = isIsoDate(startDate)
+    const monthly = countOf(monthlyInstallmentCount(purchasePlan, term), "monthly installment")
+    if (purchasePlan === "DOWNPAYMENT") {
+        return `${countOf(term, "payment")}: the downpayment${hasDate ? ` on ${formatDate(startDate)}` : ""}, then ${monthly}`
+    }
+    if (term === 1) return `Cash purchase: one full payment${hasDate ? ` due on ${formatDate(startDate)}` : ""}`
+    return `${monthly}${hasDate ? `, the first due ${formatDate(addMonthsClamped(startDate, 1))}` : ""}`
+}
+
 // Every error the sheet can know before saving, keyed like the server's 422,
 // plus the plan when the body is complete.
 function collectErrors(
@@ -218,6 +244,11 @@ function collectErrors(
     const body = buildBody(values, contractId)
     const parsed = createContractBodySchema.safeParse(body)
     const errors = parsed.success ? {} : issuesToFields(parsed.error.issues)
+
+    // Zod skips its cross field checks while any field is empty, so this one
+    // is run here too, or Next would let it through (spec 0009, AC-5).
+    const termIssue = values.purchasePlan ? termPlanIssue(values.purchasePlan, toNumber(values.termMonths)) : null
+    if (termIssue) errors.termMonths ??= termIssue
 
     const {min, max} = startDateWindow(today)
     if (!errors.startDate && (values.startDate < min || values.startDate > max)) {
@@ -388,6 +419,17 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
 
     const setAgreedPrice = (plotId: string, agreedPrice: string) => {
         setPlots((plots) => plots.map((choice) => (choice.plotId === plotId ? {...choice, agreedPrice} : choice)))
+    }
+
+    // The term's error can depend on the plan, so it goes when the plan changes.
+    const setPlan = (purchasePlan: PurchasePlan) => {
+        setValues((prev) => ({...prev, purchasePlan}))
+        setErrors((prev) => {
+            const next = {...prev}
+            delete next.purchasePlan
+            delete next.termMonths
+            return next
+        })
     }
 
     // Payout months can't exceed the term, so lowering the term clamps it (AC-6).
@@ -613,6 +655,7 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
                             errors={errors}
                             today={today}
                             onChange={update}
+                            onPlanChange={setPlan}
                             onTermChange={setTerm}
                         />
                     </StepperContent>
@@ -1018,12 +1061,14 @@ function TermsStep({
                        errors,
                        today,
                        onChange,
+                       onPlanChange,
                        onTermChange,
                    }: {
     values: FormValues
     errors: Record<string, string>
     today: string
     onChange: <K extends keyof FormValues>(key: K, value: FormValues[K]) => void
+    onPlanChange: (value: PurchasePlan) => void
     onTermChange: (value: string) => void
 }) {
     const {min, max} = startDateWindow(today)
@@ -1033,17 +1078,18 @@ function TermsStep({
     const downpayment = percentValid
         ? values.plots.reduce((sum, choice) => sum + percentOf(Number(choice.agreedPrice) || 0, percent), 0)
         : null
+    const summary = termSummary(values)
 
     const plans: { value: PurchasePlan; title: string; description: string }[] = [
         {
             value: "FLAT_RATE",
             title: "Flat rate",
-            description: "The full price split into equal monthly installments. A cash sale is flat rate with a term of 1.",
+            description: "The full price split into equal monthly installments. A cash purchase is flat rate with a term of 1, due on the start date.",
         },
         {
             value: "DOWNPAYMENT",
             title: "Downpayment",
-            description: "A share of the price due on the start date, the rest split monthly.",
+            description: "A share of the price due on the start date, counted as the first payment. The rest is split over the remaining months.",
         },
     ]
 
@@ -1055,7 +1101,7 @@ function TermsStep({
                 </FieldLabel>
                 <RadioGroup
                     value={values.purchasePlan}
-                    onValueChange={(v) => onChange("purchasePlan", v as PurchasePlan)}
+                    onValueChange={(v) => onPlanChange(v as PurchasePlan)}
                     className="grid gap-3 sm:grid-cols-2"
                     aria-invalid={!!errors.purchasePlan}
                 >
@@ -1095,7 +1141,13 @@ function TermsStep({
                         onChange={(e) => onTermChange(e.target.value)}
                         placeholder={`1 to ${CONTRACT_MAX_TERM_MONTHS}`}
                         aria-invalid={!!errors.termMonths}
+                        aria-describedby={summary && !errors.termMonths ? "contract-term-summary" : undefined}
                     />
+                    {summary && !errors.termMonths && (
+                        <FieldDescription id="contract-term-summary" aria-live="polite">
+                            {summary}
+                        </FieldDescription>
+                    )}
                     <FieldError errors={errorFor(errors, "termMonths")}/>
                 </FieldContent>
                 <FieldContent data-invalid={!!errors.startDate}>
@@ -1202,6 +1254,8 @@ function CommissionReviewStep({
 }) {
     const hasAgent = values.salesAgentContactId !== UNSET
     const term = Number(values.termMonths)
+    const monthlyCount = values.purchasePlan ? monthlyInstallmentCount(values.purchasePlan, term) : 0
+    const isCashPurchase = values.purchasePlan === "FLAT_RATE" && term === 1
 
     return (
         <div className="space-y-8">
@@ -1311,7 +1365,7 @@ function CommissionReviewStep({
                                 value={tzs(plan.financedAmount)}
                                 indicatorIcon={<PercentIcon/>}
                                 variant="icon"
-                                trendDescription={`Over ${values.termMonths} months`}
+                                trendDescription={isCashPurchase ? "One payment" : `Over ${countOf(monthlyCount, "installment")}`}
                             />
                             <ReusableStats
                                 label="Commission"
@@ -1322,48 +1376,57 @@ function CommissionReviewStep({
                             />
                         </div>
 
-                        <div className="space-y-4">
-                            {plan.plots.map((planned) => {
-                                const plot = plotById.get(planned.plotId)
-                                return (
-                                    <div key={planned.plotId} className="rounded-md border">
-                                        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
-                                            <span className="text-sm font-medium">
-                                                {plot ? plotLabel(plot) : "Plot"}
-                                            </span>
-                                            <span className="text-muted-foreground text-xs">
-                                                {tzs(planned.allocatedValue)} · {planned.installments.length} installments
-                                            </span>
-                                        </div>
-                                        <div className="max-h-64 overflow-y-auto">
-                                            <Table>
-                                                <TableHeader>
-                                                    <TableRow>
-                                                        <TableHead>No.</TableHead>
-                                                        <TableHead>Due date</TableHead>
-                                                        <TableHead className="text-right">Amount</TableHead>
-                                                    </TableRow>
-                                                </TableHeader>
-                                                <TableBody>
-                                                    {planned.installments.map((installment) => (
-                                                        <TableRow key={installment.installmentNo}>
-                                                            <TableCell>
-                                                                {installment.installmentNo === 0 ? (
-                                                                    <Badge size="sm" variant="info-outline">Downpayment</Badge>
-                                                                ) : (
-                                                                    installment.installmentNo
-                                                                )}
-                                                            </TableCell>
-                                                            <TableCell>{formatDate(installment.dueDate)}</TableCell>
-                                                            <TableCell className="text-right">{tzs(installment.amount)}</TableCell>
-                                                        </TableRow>
-                                                    ))}
-                                                </TableBody>
-                                            </Table>
-                                        </div>
-                                    </div>
-                                )
-                            })}
+                        <div className="rounded-md border">
+                            <div className="border-b px-3 py-2 text-sm font-medium">Plots</div>
+                            <ul className="divide-y">
+                                {plan.plots.map((planned) => {
+                                    const plot = plotById.get(planned.plotId)
+                                    return (
+                                        <li
+                                            key={planned.plotId}
+                                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
+                                        >
+                                            <span>{plot ? plotLabel(plot) : "Plot"}</span>
+                                            <span>{tzs(planned.allocatedValue)}</span>
+                                        </li>
+                                    )
+                                })}
+                            </ul>
+                        </div>
+
+                        <div className="rounded-md border">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+                                <span className="text-sm font-medium">Payment schedule</span>
+                                <span className="text-muted-foreground text-xs">
+                                    {tzs(plan.totalContractValue)} · {countOf(plan.schedule.length, "payment")}
+                                </span>
+                            </div>
+                            <div className="max-h-96 overflow-y-auto">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>No.</TableHead>
+                                            <TableHead>Due date</TableHead>
+                                            <TableHead className="text-right">Amount</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {plan.schedule.map((installment) => (
+                                            <TableRow key={installment.installmentNo}>
+                                                <TableCell>
+                                                    {installment.installmentNo === 0 ? (
+                                                        <Badge size="sm" variant="info-outline">Downpayment</Badge>
+                                                    ) : (
+                                                        installment.installmentNo
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>{formatDate(installment.dueDate)}</TableCell>
+                                                <TableCell className="text-right">{tzs(installment.amount)}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
                         </div>
 
                         {plan.tranches.length > 0 && (
