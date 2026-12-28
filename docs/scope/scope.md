@@ -73,7 +73,7 @@ code in `src/worker/middleware/clerk-auth.ts`, `src/worker/middleware/tenant-res
 - [ ] Verify it: `/check verify auth and tenant scoped API middleware` (done 2026-12-27, open again for AC-16)
 - [x] Test it: `/test auth and tenant scoped API middleware`
 - [x] Review it: `/check review auth and tenant scoped API middleware`
-- [ ] Document it: `/document changelog`
+- [x] Document it: `/document changelog`
 
 ### 3. App shell and routing · existing
 
