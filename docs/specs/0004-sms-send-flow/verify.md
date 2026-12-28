@@ -66,7 +66,7 @@ Before you start: create the queues once (`npx wrangler queues create sms-send` 
 - [x] Identical marketing text (no tokens) to more than 500 clients goes out as several `/text/single` chunks, none refused as a duplicate (point `NEXTSMS_BASE_URL` at a mock to count calls) → AC-11, AC-12 (Value sourcing: send mode)
 - [x] With a mock NextSMS that rejects one number → that row is FAILED with the NextSMS status name in `error_reason`, the rest SENT, the campaign SENT → AC-12, AC-13
 - [x] With a mock that returns 500 on every call → after the retries the chunk's rows are FAILED (`unconfirmed, check NextSMS`, since a submit was attempted) and the campaign FAILED; NextSMS was called exactly once for the chunk → AC-13, AC-14
-- [ ] With a mock that accepts the submit but the consumer throws right after (or times out): the retry calls `/api/v2/logs` instead of resending; logs with entries → rows SENT; logs empty twice → rows FAILED `unconfirmed, check NextSMS` → AC-14
+- [x] With a mock that accepts the submit but the consumer throws right after (or times out): the retry calls `/api/v2/logs` instead of resending; logs with entries → rows SENT; logs empty twice → rows FAILED `unconfirmed, check NextSMS` → AC-14
 
 ## Slice C: tracking (added 2026-10-28)
 
@@ -125,3 +125,8 @@ Run on the throwaway dev tenant: the built Worker with its real queues, dead let
 - **Failed, AC-14 (crash recovery above 200 messages):** `queue/send-sms.ts` reads only the first page of `/api/v2/logs` (`limit=200`, `offset=0`), but a chunk holds up to 500. A full chunk that NextSMS accepted before a crash ended as 200 `SENT` and 300 `FAILED` "unconfirmed, check NextSMS". Nobody was texted twice by the app, but staff who resend the failed ones would text those 300 people again. With 2 recipients the recovery is right, so the crash line above stays unticked.
 - **Failed, AC-17 (removed contact):** deleting a contact is a soft delete, so the detail sheet still shows the old name, never "Removed contact". Fix the query, or change the expectation if keeping the name is what you want.
 - **Blocked, needs a real NextSMS account and phones:** the past due send to 3 phones (2 clients passed on the mock, with their own names and amounts), and the sweep with the webhook off (AC-16). The sweep works on the mock, but NextSMS's own `/reports` returned nothing on 2026-10-29, so real recovery is still unproven.
+
+### Fixed 2026-12-28 with `/debug`
+- **AC-11:** `claimCampaign()` in `queue/send-sms.ts` takes a Postgres advisory lock before the claim, so claims run one after another. The same reproduction (four drafts released together) now gives exactly one 202 in 8 of 8 rounds.
+- **AC-14:** the crash recovery reads every page of the NextSMS logs. If a page cannot be read it writes nothing and tries again later. The same 500 message crash now ends as 500 `SENT`, with one submit, so the crash line above is ticked.
+- **Still open, AC-17 (removed contact):** a decision, not fixed. The code follows the spec's Value sourcing row (the name shows unless `contactId` is null), while this checklist expects "Removed contact" after a delete, which only hides the contact.

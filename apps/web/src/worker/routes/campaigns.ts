@@ -17,7 +17,7 @@ import {mapSendReplyStatus} from '../lib/nextsms'
 import {randomUrlToken} from '../lib/crypto'
 import type {TenantDb} from '../lib/tenant-db'
 import {resolveAudience, type ResolvedAudience} from '../lib/sms-audience'
-import {batchRefFor, SMS_CHUNK_SIZE, type SmsSendMessage} from '../queue/send-sms'
+import {batchRefFor, claimCampaign, SMS_CHUNK_SIZE, type SmsSendMessage} from '../queue/send-sms'
 import {
     findDueItemsForContact,
     firstNameOf,
@@ -413,27 +413,14 @@ const campaignsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
             return c.json({error: 'insufficient_balance', message: 'The NextSMS balance does not cover this campaign'}, 422)
         }
 
-        // The claim: DRAFT -> SENDING exactly once, and only while no other
-        // campaign in this tenant is SENDING. The totals are written in the
-        // same statement (State transitions).
-        const [claimed] = await db
-            .update(smsCampaigns)
-            .set({
-                status: 'SENDING',
-                recipientCount: resolved.recipients.length,
-                skipped: resolved.skippedCounts,
-                senderId: settings.senderId,
-                sentAt: new Date(),
-                sentBy: c.get('userId'),
-                updatedAt: new Date(),
-            })
-            .where(and(
-                eq(smsCampaigns.id, id),
-                eq(smsCampaigns.status, 'DRAFT'),
-                eq(smsCampaigns.isDeleted, false),
-                sql`NOT EXISTS (SELECT 1 FROM sms_campaigns AS other WHERE other.status = 'SENDING')`,
-            ))
-            .returning({id: smsCampaigns.id})
+        // The claim: DRAFT -> SENDING exactly once, one campaign at a time. The
+        // totals are written in the same statement (State transitions).
+        const claimed = await claimCampaign(db, id, {
+            recipientCount: resolved.recipients.length,
+            skipped: resolved.skippedCounts,
+            senderId: settings.senderId,
+            sentBy: c.get('userId'),
+        })
         if (!claimed) {
             const current = await db.query.smsCampaigns.findFirst({
                 where: eq(smsCampaigns.id, id),

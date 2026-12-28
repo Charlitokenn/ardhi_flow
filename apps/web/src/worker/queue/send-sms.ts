@@ -13,7 +13,13 @@ import type { Env } from '../types'
 import { smsCampaigns, smsMessages } from '../../../drizzle/tenant/schema'
 import { getTenantDbForOrg, type TenantDb } from '../lib/tenant-db'
 import { loadSmsSettings } from '../lib/sms-settings'
-import { mapSendReplyStatus, type NextSmsSendReply } from '../lib/nextsms'
+import {
+  mapSendReplyStatus,
+  type NextSmsClient,
+  type NextSmsLogEntry,
+  type NextSmsResult,
+  type NextSmsSendReply,
+} from '../lib/nextsms'
 import { hasPersonalTokens } from '../lib/message-templates'
 
 export interface SmsSendMessage {
@@ -28,6 +34,12 @@ export const SMS_CHUNK_SIZE = 500
 // waits this long and looks once more before giving up.
 const LOGS_RETRY_DELAY_SECONDS = 120
 const DEAD_LETTER_RETRY_DELAY_SECONDS = 300
+
+// NextSMS returns at most 200 log entries per call, so a full chunk needs three.
+const LOGS_PAGE_SIZE = 200
+
+// Any fixed number works, as long as nothing else in the tenant database uses it.
+const CLAIM_LOCK_KEY = 40004
 
 const UNCONFIRMED = 'unconfirmed, check NextSMS'
 
@@ -82,6 +94,51 @@ const failAll = (ids: string[], errorReason: string): RowResult[] =>
     providerStatus: null,
     errorReason,
   }))
+
+// DRAFT -> SENDING exactly once, and only while no other campaign in this
+// tenant is SENDING. Returns false when either rule stops it. Claims take a
+// lock first and run one after another: two updates running at once cannot see
+// each other's change, so without it both would find nothing SENDING and win.
+// The lock is its own statement so the update starts after the wait and sees
+// what the previous claim committed.
+export async function claimCampaign(
+  db: TenantDb,
+  campaignId: string,
+  totals: Required<Pick<typeof smsCampaigns.$inferInsert, 'recipientCount' | 'skipped' | 'senderId' | 'sentBy'>>,
+): Promise<boolean> {
+  const [, claimed] = await db.batch([
+    db.execute(sql`select pg_advisory_xact_lock(${CLAIM_LOCK_KEY})`),
+    db
+      .update(smsCampaigns)
+      .set({ ...totals, status: 'SENDING', sentAt: new Date(), updatedAt: new Date() })
+      .where(and(
+        eq(smsCampaigns.id, campaignId),
+        eq(smsCampaigns.status, 'DRAFT'),
+        eq(smsCampaigns.isDeleted, false),
+        sql`NOT EXISTS (SELECT 1 FROM sms_campaigns AS other WHERE other.status = 'SENDING')`,
+      ))
+      .returning({ id: smsCampaigns.id }),
+  ])
+  return claimed.length > 0
+}
+
+// Every log entry NextSMS holds for a chunk, page by page. Any page that fails
+// fails the whole read, because rows missing from a partial list would be
+// marked FAILED although NextSMS accepted them.
+async function readChunkLogs(
+  client: NextSmsClient,
+  input: { reference: string; sentSince: string },
+): Promise<NextSmsResult<NextSmsLogEntry[]>> {
+  const entries: NextSmsLogEntry[] = []
+  while (entries.length < SMS_CHUNK_SIZE) {
+    const page = await client.getLogs({ ...input, offset: entries.length })
+    if (!page.ok) return page
+    const results = page.data.results ?? []
+    entries.push(...results)
+    if (results.length < LOGS_PAGE_SIZE) break
+  }
+  return { ok: true, data: entries }
+}
 
 // SENDING -> SENT | FAILED once no QUEUED rows remain: SENT when NextSMS
 // accepted at least one message. Idempotent, and safe to run twice at once.
@@ -139,7 +196,7 @@ async function sendChunk(env: Env, message: SmsSendMessage): Promise<ChunkOutcom
   const attempted = rows.filter((r) => r.submitAttemptedAt !== null)
   if (attempted.length > 0) {
     const firstAttempt = new Date(Math.min(...attempted.map((r) => r.submitAttemptedAt!.getTime())))
-    const logs = await settings.client.getLogs({
+    const logs = await readChunkLogs(settings.client, {
       reference: batchRef,
       sentSince: firstAttempt.toISOString().slice(0, 10),
     })
@@ -151,7 +208,7 @@ async function sendChunk(env: Env, message: SmsSendMessage): Promise<ChunkOutcom
       return { kind: 'done' }
     }
 
-    const entries = logs.data.results ?? []
+    const entries = logs.data
     if (entries.length === 0) {
       // Logs may lag a fresh submit: look once more after a wait.
       const ageSeconds = (Date.now() - firstAttempt.getTime()) / 1000
