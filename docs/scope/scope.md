@@ -239,7 +239,7 @@ spec: [0009](../specs/0009-downpayment-inside-contract-term/index.md)
   `apps/web/src/client/components/forms/sales/new-contract-sheet.tsx`
 - [x] Verify it: `/check verify downpayment inside the contract term`
 - [x] Test it: `/test downpayment inside the contract term`
-- [ ] Review it (fresh model): `/check review downpayment inside the contract term`
+- [x] Review it (fresh model): `/check review downpayment inside the contract term`
 - [ ] Document it: `/document changelog`
 
 ## Slice 2: Commission and expense tracking
