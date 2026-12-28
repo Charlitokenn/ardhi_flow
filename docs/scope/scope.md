@@ -28,7 +28,7 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | 9  | Expenses                              | Slice 2    | in-progress |
 | 10 | SMS messaging (NextSMS)               | Slice 3    | in-progress |
 | 11 | Dashboard and Reports                 | Slice 4    | in-progress |
-| 12 | Tenant subscription billing           | Slice 5    | in-progress |
+| 12 | Tenant subscription billing           | Slice 5    | planned     |
 | 13 | Migration fan out for live tenants    | Hardening  | existing    |
 | 14 | Provisioning lifecycle completeness   | Hardening  | in-progress |
 | 15 | R2 wiring for tenant files            | Hardening  | planned     |
@@ -45,6 +45,9 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | 26 | Lighter contracts list endpoint       | Hardening  | planned     |
 | 27 | Database key on plot active contract  | Hardening  | planned     |
 | 28 | Operator admin portal                 | Hardening  | planned     |
+| 29 | Unpaid workspace grace and read only  | Slice 5    | planned     |
+| 30 | Plan limits and feature access        | Slice 5    | planned     |
+| 31 | Billing reminders and PDF invoices    | Slice 5    | planned     |
 
 ## Foundations
 
@@ -282,16 +285,55 @@ placeholders.
 
 ## Slice 5: Tenant subscription billing
 
-### 12. Tenant subscription billing · in-progress · needs a decision · GA
+### 12. Tenant subscription billing · needs a decision · GA
 
-Let an org admin view and manage their own ArdhiFlow subscription: plan, payment method, invoices, cancel or upgrade.
-Confirmed in scope. A full billing component kit was already added (`components/billingsdk/*`: cancel subscription,
-update plan, payment method selector, invoice history) but is not wired to any route, real plan data, or a payment
-backend, and the plan config still holds the registry's own placeholder data. **Done when:** a real admin can see their
-org's actual plan and invoices, and change or cancel their subscription, from a real settings page in the nav.
+Give every organization a real ArdhiFlow subscription: a plan, a free trial, a renewal date and invoices. In the first
+version the customer pays you by bank or mobile money, outside the app, and you confirm the payment. An org admin sees
+it all on a billing page. This feature only records and shows the subscription; features 29 and 30 act on it.
+**Done when:** a new organization starts on a trial, an org admin sees their plan, days left and invoices on a billing
+page in the nav, and you can set a plan, issue an invoice and mark it paid, which moves the renewal date forward.
 
-- [ ] Design the payment backend, real plan data, and nav placement (spec): `/architect tenant subscription billing`
-  code in `src/client/components/billingsdk/`, `src/client/lib/billingsdk-config.ts`
+To settle in the spec: plan names, prices, trial length and billing period, where subscription records live, how
+organizations that already exist are moved onto a plan, how an admin asks to change plan, and how you confirm a payment
+before the operator admin portal (feature 28) exists.
+The old billing component kit was deleted on 2026-08-30, so only sample plan data is left.
+
+- [ ] Design it (spec): `/architect tenant subscription billing`
+  code in `src/client/lib/billingsdk-config.ts` (sample data only)
+
+### 29. Unpaid workspace grace and read only · needs a decision · GA
+
+When a trial or paid period ends without payment, warn the organization for a grace period, then make its workspace read
+only. Staff can still see their sales records, but cannot change them. Needs feature 12.
+**Done when:** an unpaid organization sees warnings during grace, then the API refuses its changes while every record
+stays readable, and confirming the payment restores full access without a manual fix.
+
+To settle in the spec: the length of the grace period, whether SMS sending stops too, and how read only sits beside the
+`suspended` status, which blocks a workspace completely (spec 0006).
+
+- [ ] Design it (spec): `/architect unpaid workspace grace and read only`
+
+### 30. Plan limits and feature access · needs a decision · GA
+
+Offer plans in tiers that differ by usage (such as number of staff) and by feature (such as sales CRM and dunning, which
+means chasing overdue installments). Needs feature 12.
+**Done when:** an organization at its staff limit cannot add more staff, a feature outside its plan is refused by the API
+and shown as an upgrade in the app, and moving to a higher plan opens it.
+
+To settle in the spec: which limits and features belong to each plan, what "sales CRM" covers (no feature on this scope
+has that name), whether dunning means today's reminders page (feature 18) or something new, and what happens to an
+organization already over the limit of a lower plan.
+
+- [ ] Design it (spec): `/architect plan limits and feature access`
+
+### 31. Billing reminders and PDF invoices · needs a decision
+
+Tell org admins about trials that are ending and invoices that are due or overdue, outside the app, and let them download
+their invoices and receipts. Needs feature 12.
+**Done when:** an org admin gets each reminder once, at the right time, reminders stop once the invoice is paid, and any
+invoice or receipt downloads as a correct PDF.
+
+- [ ] Design it (spec): `/architect billing reminders and pdf invoices`
 
 ## Hardening
 
@@ -422,6 +464,9 @@ Out of scope for v1, kept so the plan stays honest.
   spec 0004).
 - **SMS or confirmation letter on contract creation**: send the client a message or letter when a sale is saved (raised
   by spec 0005).
+- **Online subscription payments and automatic renewal**: customers pay inside the app, by mobile money or card. The
+  first version of billing (feature 12) uses payments you confirm by hand.
+- **Cancel a subscription in the app**: for now an admin contacts you to stop renewing (left out of feature 12).
 - **Mobile apps**: not part of v1.
 - **Multi currency support**: not part of v1.
 - **Full double entry accounting**: expenses are a cash ledger, not a chart of accounts, for v1.
