@@ -432,14 +432,8 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
         })
     }
 
-    // Payout months can't exceed the term, so lowering the term clamps it (AC-6).
     const setTerm = (termMonths: string) => {
-        const term = Number(termMonths)
-        setValues((prev) => {
-            const payout = Number(prev.commissionPayoutMonths)
-            const clamp = Number.isInteger(term) && term >= 1 && payout > term
-            return {...prev, termMonths, commissionPayoutMonths: clamp ? String(term) : prev.commissionPayoutMonths}
-        })
+        setValues((prev) => ({...prev, termMonths}))
         setErrors((prev) => {
             const next = {...prev}
             delete next.termMonths
@@ -470,6 +464,16 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
                 setCurrentStep(invalidStep)
                 return
             }
+        }
+        // Payout months can't exceed the term, so a shorter term lowers it
+        // (AC-6). Done on arriving at the commission step, when the term is
+        // final: typing "12" passes through "1".
+        if (target === TOTAL_STEPS) {
+            setValues((prev) =>
+                Number(prev.commissionPayoutMonths) > Number(prev.termMonths)
+                    ? {...prev, commissionPayoutMonths: prev.termMonths}
+                    : prev,
+            )
         }
         setCurrentStep(target)
     }
