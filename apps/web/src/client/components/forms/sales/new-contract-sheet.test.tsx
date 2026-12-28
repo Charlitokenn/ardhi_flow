@@ -202,4 +202,30 @@ describe("commission payout months (0005 AC-6)", () => {
         await next()
         expect(payoutField()).toHaveValue(2)
     })
+    it("brings back the company default when a shortened term is lengthened again", async () => {
+        const {user, sheet, next, typeTerm, payoutField, pickAgent} = await openAtTerms({plan: "Flat rate"})
+        await typeTerm("1")
+        await next()
+        await user.click(sheet.getByRole("button", {name: "Back"}))
+        await typeTerm("12")
+        await next()
+        await pickAgent()
+        expect(payoutField()).toHaveValue(3)
+    })
+
+    it("brings back what was typed, as far as the longer term allows", async () => {
+        const {user, sheet, next, typeTerm, payoutField, pickAgent} = await openAtTerms({plan: "Flat rate"})
+        await typeTerm("12")
+        await next()
+        await pickAgent()
+        await user.clear(payoutField())
+        await user.type(payoutField(), "8")
+
+        for (const [term, months] of [["2", 2], ["6", 6], ["12", 8]] as const) {
+            await user.click(sheet.getByRole("button", {name: "Back"}))
+            await typeTerm(term)
+            await next()
+            expect(payoutField()).toHaveValue(months)
+        }
+    })
 })

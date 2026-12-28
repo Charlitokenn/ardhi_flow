@@ -119,5 +119,5 @@ Decisions: the term is the total number of payments on both plans, a cash purcha
 Checked: the spec's worked examples, the sheet in a component run, and `seed-tenant-pg.ts` on a local Postgres. Verified on the dev tenant the same day: all 12 criteria met.
 Fixed after the check (a spec 0005 bug): typing a term such as 12 cut the commission payout to 1 month, because the sheet lowered it on every keystroke. It now does that on arriving at the commission step. Test: `new-contract-sheet.test.tsx`.
 Tests: `contract-plan.test.ts` (the shared rule), `routes/contracts.test.ts`, `new-contract-sheet.test.tsx`, `view-contact-form.test.tsx`. The seed scripts (AC-11) have no automated test.
-Reviewed 2026-12-28: approved with nits (`docs/reviews/2026-12-28-claude-eager-ramanujan-m1sck3.md`). Open: payout months stay lowered when the term is shortened, then lengthened.
+Reviewed 2026-12-28: approved with nits (`docs/reviews/2026-12-28-claude-eager-ramanujan-m1sck3.md`). Its one minor finding is fixed: payout months come back when a shortened term is lengthened again (`chosenPayoutMonths` in the sheet).
 Next: release it before plot rates are set (feature 21).

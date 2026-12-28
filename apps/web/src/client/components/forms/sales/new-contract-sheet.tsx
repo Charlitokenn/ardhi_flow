@@ -132,6 +132,8 @@ interface FormValues {
     salesAgentContactId: string
     commissionPercent: string
     commissionPayoutMonths: string
+    // The company default or what the user typed, before a short term lowers it.
+    chosenPayoutMonths: string
 }
 
 function emptyValues(today: string, defaults?: CommissionDefaults): FormValues {
@@ -147,6 +149,7 @@ function emptyValues(today: string, defaults?: CommissionDefaults): FormValues {
         salesAgentContactId: UNSET,
         commissionPercent: defaults ? String(defaults.defaultCommissionPercent) : "",
         commissionPayoutMonths: defaults ? String(defaults.defaultPayoutMonths) : "",
+        chosenPayoutMonths: defaults ? String(defaults.defaultPayoutMonths) : "",
     }
 }
 
@@ -362,6 +365,7 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
             cancellationFeePercent: prev.cancellationFeePercent || String(defaults.defaultCancellationFeePercent),
             commissionPercent: prev.commissionPercent || String(defaults.defaultCommissionPercent),
             commissionPayoutMonths: prev.commissionPayoutMonths || String(defaults.defaultPayoutMonths),
+            chosenPayoutMonths: prev.chosenPayoutMonths || String(defaults.defaultPayoutMonths),
         }))
     }
 
@@ -386,7 +390,11 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
     const contractTotal = values.plots.reduce((sum, choice) => sum + (Number(choice.agreedPrice) || 0), 0)
 
     const update = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
-        setValues((prev) => ({...prev, [key]: value}))
+        setValues((prev) => ({
+            ...prev,
+            [key]: value,
+            ...(key === "commissionPayoutMonths" ? {chosenPayoutMonths: String(value)} : {}),
+        }))
         setErrors((prev) => {
             if (!(key in prev)) return prev
             const next = {...prev}
@@ -467,13 +475,14 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
         }
         // Payout months can't exceed the term, so a shorter term lowers it
         // (AC-6). Done on arriving at the commission step, when the term is
-        // final: typing "12" passes through "1".
+        // final: typing "12" passes through "1". Worked out from the chosen
+        // months, so a longer term brings them back.
         if (target === TOTAL_STEPS) {
-            setValues((prev) =>
-                Number(prev.commissionPayoutMonths) > Number(prev.termMonths)
-                    ? {...prev, commissionPayoutMonths: prev.termMonths}
-                    : prev,
-            )
+            setValues((prev) => ({
+                ...prev,
+                commissionPayoutMonths:
+                    Number(prev.chosenPayoutMonths) > Number(prev.termMonths) ? prev.termMonths : prev.chosenPayoutMonths,
+            }))
         }
         setCurrentStep(target)
     }
