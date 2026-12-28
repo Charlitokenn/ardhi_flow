@@ -36,6 +36,7 @@ pnpm -F @ardhiflow/web migrate:tenants:pg          # same job over the Postgres 
 - **A contract is a bucket of plots from one project.** `contract_plots` holds each plot and its `allocatedValue`, which must add up to the contract's `totalContractValue`. The app enforces both rules, the database does not.
 - **Plots can leave a contract, never join it later.** Removing one sets `cancelledAt` on its `contract_plots` row and keeps the row. The unique index on rows where `cancelled_at IS NULL` stops a plot sitting in two live contracts.
 - **Each plot has its own installment schedule.** `installmentNo` 0 is the downpayment. `originalDueDate` never changes, `dueDate` moves on a reschedule.
+- **Count installment rows, not `termMonths`, for the number of payments.** On new contracts `termMonths` counts every payment, the downpayment included. On downpayment contracts made before spec 0009 it leaves the downpayment out.
 - **Commission terms are copied onto the contract at sale time**, so later policy changes do not touch signed contracts.
 - **Money going out belongs in `expenses`.** Paying a commission or a vendor job also needs a matching expense row.
 

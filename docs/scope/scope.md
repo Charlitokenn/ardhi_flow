@@ -50,7 +50,7 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | 31 | Billing reminders and PDF invoices    | Slice 5    | planned     |
 | 32 | Marketing site prices and trial       | Slice 5    | planned     |
 | 33 | Contract level statement and letter   | Slice 1    | planned     |
-| 34 | Downpayment inside the contract term  | Slice 1    | in-progress |
+| 34 | Downpayment inside the contract term  | Slice 1    | done        |
 
 ## Foundations
 
@@ -216,7 +216,7 @@ plot still owes money, and a contract with one plot still reads correctly.
 
 - [ ] Design the combined documents (spec): `/architect contract level statement and letter`
 
-### 34. Downpayment inside the contract term · in-progress · GA
+### 34. Downpayment inside the contract term · done · GA
 
 Two changes to the New Contract sheet. First, the downpayment counts as one of the payments in the term: 12 months with a
 downpayment means the downpayment plus 11 equal installments, 12 payments in all, where today it makes 13. The

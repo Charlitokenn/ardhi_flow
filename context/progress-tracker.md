@@ -110,7 +110,7 @@ Decisions: connection strings live in Worker memory for 60 seconds, never in KV.
 Fixed after the first check on 2026-12-27: the locked workspace screen has a "Check again" button (AC-8), and the comments icon on the Reminder page is a real button that the keyboard can reach (AC-16).
 Front door (task 12, 2026-12-27): `wrangler.jsonc` now answers only at `https://app.ardhiflow.cc`, with `workers_dev` and `preview_urls` off. `invocation_logs` is off too, because Cloudflare's masking rules miss some NextSMS webhook keys; our own request log masks them all. There are no live clients yet, so everything goes out in one deploy, not the two in the spec's Migration plan.
 Deployed 2026-12-27 by merging into `main` (Cloudflare builds and deploys only that branch). The Clerk webhook uses `https://app.ardhiflow.cc/api/webhooks/clerk`. The first automatic tenant setup on the live app passed the same day, after replacing a `NEON_API_KEY` that Neon had rejected since October. A secret saved in the Cloudflare dashboard may only create a new version: it takes effect once that version is deployed.
-Hidden actions (tasks 14 and 15, 2026-12-27): members no longer see what their role does not allow, in place of a faded control with a reason (AC-16). `reusable-guarded-action.tsx` and `useAdminOnlyReason()` are gone. `api.ts` shows `admin_only` itself. Tests: `role-actions.test.tsx`, `team-switcher.test.tsx`, `-templates.test.tsx`. Not deployed yet.
+Hidden actions (tasks 14 and 15, 2026-12-27): members no longer see what their role does not allow, in place of a faded control with a reason (AC-16). `reusable-guarded-action.tsx` and `useAdminOnlyReason()` are gone. `api.ts` shows `admin_only` itself. Tests: `role-actions.test.tsx`, `team-switcher.test.tsx`, `-templates.test.tsx`. Deployed 2026-12-28.
 Next: `/check verify auth and tenant scoped API middleware` for AC-16 and the live steps.
 
 **Downpayment inside the contract term (spec 0009)** (2026-12-28)
@@ -120,4 +120,4 @@ Checked: the spec's worked examples, the sheet in a component run, and `seed-ten
 Fixed after the check (a spec 0005 bug): typing a term such as 12 cut the commission payout to 1 month, because the sheet lowered it on every keystroke. It now does that on arriving at the commission step. Test: `new-contract-sheet.test.tsx`.
 Tests: `contract-plan.test.ts` (the shared rule), `routes/contracts.test.ts`, `new-contract-sheet.test.tsx`, `view-contact-form.test.tsx`. The seed scripts (AC-11) have no automated test.
 Reviewed 2026-12-28: approved with nits (`docs/reviews/2026-12-28-claude-eager-ramanujan-m1sck3.md`). Its one minor finding is fixed: payout months come back when a shortened term is lengthened again (`chosenPayoutMonths` in the sheet).
-Next: release it before plot rates are set (feature 21).
+Deployed 2026-12-28 by merging into `main`. Feature 34 is done.

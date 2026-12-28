@@ -1,7 +1,7 @@
 # 0009. Count the downpayment inside the contract term
 
 **Date**: 2026-12-28
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
