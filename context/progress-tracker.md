@@ -1,6 +1,6 @@
 # ArdhiFlow — Progress Tracker
 
-Last updated: 2026-12-27 (API access hardening, spec 0007)
+Last updated: 2026-12-28 (downpayment inside the contract term, spec 0009)
 
 > Status reflects what's actually in the codebase as of this generation (verified by
 > reading route/component files and their data wiring), not the route/nav existing
@@ -112,3 +112,9 @@ Front door (task 12, 2026-12-27): `wrangler.jsonc` now answers only at `https://
 Deployed 2026-12-27 by merging into `main` (Cloudflare builds and deploys only that branch). The Clerk webhook uses `https://app.ardhiflow.cc/api/webhooks/clerk`. The first automatic tenant setup on the live app passed the same day, after replacing a `NEON_API_KEY` that Neon had rejected since October. A secret saved in the Cloudflare dashboard may only create a new version: it takes effect once that version is deployed.
 Hidden actions (tasks 14 and 15, 2026-12-27): members no longer see what their role does not allow, in place of a faded control with a reason (AC-16). `reusable-guarded-action.tsx` and `useAdminOnlyReason()` are gone. `api.ts` shows `admin_only` itself. Tests: `role-actions.test.tsx`, `team-switcher.test.tsx`, `-templates.test.tsx`. Not deployed yet.
 Next: `/check verify auth and tenant scoped API middleware` for AC-16 and the live steps.
+
+**Downpayment inside the contract term (spec 0009)** (2026-12-28)
+Files changed: `packages/shared-schema/src/types/contracts.ts` (`monthlyInstallmentCount`, `termPlanIssue`, `schedule` on `ContractPlan`), `new-contract-sheet.tsx`, `view-contact-form.tsx`, both seed scripts, a comment in the tenant schema (no migration).
+Decisions: the term is the total number of payments on both plans, a cash purchase is flat rate with a term of 1 due on the start date, and older contracts keep their schedule. Count installment rows when you need the real number of payments, because `term_months` left the downpayment out on older contracts.
+Checked: the spec's worked examples, the sheet in a component run, and `seed-tenant-pg.ts` on a local Postgres. Not yet saved through the real app.
+Next: `/check verify downpayment inside the contract term`, and release it before plot rates are set (feature 21).

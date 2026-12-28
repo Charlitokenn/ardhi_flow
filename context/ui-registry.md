@@ -3,7 +3,7 @@
 > **Agent rule**: Before building any UI element, check here first.
 > After building any UI element, add it here.
 
-Last updated: 2026-10-29 (NewContractSheet, spec 0005)
+Last updated: 2026-12-28 (NewContractSheet, spec 0009)
 
 ---
 
@@ -141,10 +141,10 @@ Last updated: 2026-10-29 (NewContractSheet, spec 0005)
 
 ### NewContractSheet
 - **File**: `components/forms/sales/new-contract-sheet.tsx`
-- **Purpose**: The four step New Contract flow (client and project, plots and agreed prices, terms, commission and review with the full installment schedule), saving one sale through `POST /api/contracts`.
+- **Purpose**: The four step New Contract flow (client and project, plots and agreed prices, terms, commission and review with the plot prices and one schedule for the whole contract), saving one sale through `POST /api/contracts`.
 - **Props**: `trigger: ReactNode` (the button that opens it)
 - **Used in**: `ContractsDataGrid` header ("New Contract")
-- **Notes**: The review uses `buildContractPlan` from `@ardhiflow/shared-schema`, the same function the Worker stores with (spec 0005 AC-7), and the form validates with the server's own `createContractBodySchema`, so errors are keyed like the 422 `fields`. A new contract id (the idempotency key) is made each time the sheet opens; the draft survives closing. A 409 keeps the form, refreshes plots and flags the plots to replace. Its `StepperTrigger`s pass `type="button"` because the sheet body is a `<form>`.
+- **Notes**: The review uses `buildContractPlan` from `@ardhiflow/shared-schema`, the same function the Worker stores with (spec 0005 AC-7), and the form validates with the server's own `createContractBodySchema`, so errors are keyed like the 422 `fields`. A downpayment counts as one of the term's payments (spec 0009): the line under the term field says how many payments the terms make, and the review reads `plan.schedule`, which sums each installment number over every plot. A new contract id (the idempotency key) is made each time the sheet opens; the draft survives closing. A 409 keeps the form, refreshes plots and flags the plots to replace. Its `StepperTrigger`s pass `type="button"` because the sheet body is a `<form>`.
 
 ### MessageTemplatesDataGrid
 - **File**: `components/data-grids/message-templates-datagrid.tsx`

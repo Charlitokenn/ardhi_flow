@@ -1,4 +1,4 @@
-# Verify: Sales contract creation · spec 0005 · updated 2026-10-29
+# Verify: Sales contract creation · spec 0005 · updated 2026-12-28 (schedule and review steps follow spec 0009)
 _Steps derived from spec 0005 acceptance criteria and its Value sourcing table. `/check verify` runs these; `/test` locks the durable ones._
 
 Before you start: give at least three AVAILABLE plots in one project a price per sqm (Projects, open a project, edit a plot), and leave one AVAILABLE plot in that project without a rate. Have one CLIENT contact and one SALES_AGENT contact.
@@ -18,9 +18,9 @@ Before you start: give at least three AVAILABLE plots in one project a price per
 - [ ] Step 3: plan Flat rate or Downpayment; term outside 1 to 60 is blocked; start date defaults to today in Dar es Salaam; a past date shows the overdue warning; a date more than 365 days away either side is blocked → AC-5
 - [ ] Step 3: Downpayment shows a whole number percent field (1 to 99) with the shilling amount updating live; Flat rate hides it; cancellation fee is prefilled with the company default (10 when no settings row) → AC-5
 - [ ] Step 4: agent list holds only SALES_AGENT contacts; picking one shows commission percent and payout months prefilled from settings (5 and 1 when no row); lower the term on step 3 below the payout months → payout months is clamped to the term → AC-6
-- [ ] Step 4 review shows every plot's schedule (number, due date, amount), the totals and the commission tranches → AC-7
+- [ ] Step 4 review shows each plot with its agreed price, then one schedule for the whole contract (number, due date, amount summed over the plots), the totals and the commission tranches → AC-7
 - [ ] Save a 1 plot FLAT_RATE, term 12 sale → sheet closes, toast shows, the contract appears in the grid without a reload, and the plot now shows Sold with the client as owner → AC-1, AC-8
-- [ ] Save a 3 plot DOWNPAYMENT 20%, term 6 sale with an agent and 3 payout months → each plot has installment 0 plus 6 monthly ones; 3 commission payouts exist → AC-6, AC-8, AC-9
+- [ ] Save a 3 plot DOWNPAYMENT 20%, term 6 sale with an agent and 3 payout months → each plot has 6 payments: installment 0 (the downpayment) plus 5 monthly ones; 3 commission payouts exist → AC-6, AC-8, AC-9
 - [ ] Open two browser windows on the same draft plot; save in one, then save in the other → the second shows "Plot N is no longer available", stays on step 2 with the form kept, and the plot is flagged → AC-10
 - [ ] Double click Save quickly → exactly one contract is created; the button shows "Saving..." and is disabled while the request runs → AC-13
 - [ ] Try to delete a contract from the grid → it fails with "Cancellation is not available yet" and nothing is removed → spec API surface (DELETE gate)
@@ -30,7 +30,7 @@ Before you start: give at least three AVAILABLE plots in one project a price per
 - [ ] DB after the 1 plot sale: `select status, created_by, total_contract_value, downpayment_amount, financed_amount, commission_percent, commission_amount, commission_payout_months from plot_sale_contracts where id = '<id>'` → ACTIVE, the Clerk user id, value = agreed price, downpayment 0, financed = value, commission 0 / 0 / 1 (no agent) → AC-6, AC-8, AC-12
 - [ ] DB: `select availability, active_contract_id, contact_id from plots where id in (<plot ids>)` → SOLD, the contract id, the client id → AC-8
 - [ ] DB: for each contract plot, `sum(amount_due)` of its installments = its `allocated_value`, and `downpayment_amount + financed_amount = total_contract_value` → AC-8, AC-9
-- [ ] DB: a sale starting 2027-01-31 with term 2 has due dates 2027-02-28 and 2027-03-31; an amount not divisible by the term puts the remainder on the last installment → AC-9
+- [ ] DB: a FLAT_RATE sale starting 2027-01-31 with term 2 has due dates 2027-02-28 and 2027-03-31, and one with term 1 is due on the start date; an amount that does not divide evenly puts the remainder on the last installment → AC-9
 - [ ] DB: `original_due_date = due_date` and status DUE on every new installment → spec data model
 - [ ] DB: `select meta from contract_events where contract_id = '<id>' and event_type = 'CREATED'` → per plot plotId, plotNumber, sizeUsed (string), basis, pricePerSqm (string), listPrice, agreedPrice; message "Contract created"; is_internal true → AC-14
 - [ ] DB: tranche `target_month` = first day of the start month, then +1 month each; amounts sum to `commission_amount` → AC-6
@@ -51,7 +51,7 @@ Before you start: give at least three AVAILABLE plots in one project a price per
 - [ ] Add a client target: opens /contacts in a new tab and the picker refetches on focus → Plots step, "add a client first"
 - [ ] Commission defaults: settings row 7% / 4 months → prefilled; no row → 5% / 1 → Commission step defaults
 - [ ] Agent choices: a deleted SALES_AGENT does not appear → Commission step, agent choices
-- [ ] Review equals stored: compare every row on the review step against `contract_installments` and `commission_payouts` for the saved contract → identical → Review step and AC-7
+- [ ] Review equals stored: for each installment number, add up `contract_installments.amount_due` over the contract's plots and compare it and the due date with that row on the review step; compare the tranches with `commission_payouts` → identical → Review step and AC-7
 - [ ] `created_by` on the contract and the CREATED event is the signed in Clerk user id → POST, created_by
 - [ ] Contract id: the stored contract id equals the `id` the sheet sent (network tab) → POST, contract id
 - [ ] Other row ids are generated server side (all distinct uuids) → POST, row ids

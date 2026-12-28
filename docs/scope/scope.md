@@ -230,11 +230,13 @@ already saved are not touched, and a contract with several plots shows one sched
 spec: [0009](../specs/0009-downpayment-inside-contract-term/index.md)
 
 - [x] Design the schedule change (spec): [0009](../specs/0009-downpayment-inside-contract-term/index.md)
-- [ ] Build it: `/develop downpayment inside the contract term`
-    - [ ] Shared schedule rule: downpayment inside the term, cash purchase due date, term check, combined schedule (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-8, AC-10)
-    - [ ] Review step: plot price list and one schedule for the whole contract (AC-7, AC-8)
-    - [ ] Terms step: live payment summary and term check (AC-5, AC-9)
-    - [ ] Seed scripts and the payment count on the client statement (AC-11, AC-12)
+- [x] Build it: `/develop downpayment inside the contract term`
+    - [x] Shared schedule rule: downpayment inside the term, cash purchase due date, term check, combined schedule (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-8, AC-10)
+    - [x] Review step: plot price list and one schedule for the whole contract (AC-7, AC-8)
+    - [x] Terms step: live payment summary and term check (AC-5, AC-9)
+    - [x] Seed scripts and the payment count on the client statement (AC-11, AC-12)
+  code in `packages/shared-schema/src/types/contracts.ts`,
+  `apps/web/src/client/components/forms/sales/new-contract-sheet.tsx`
 - [ ] Verify it: `/check verify downpayment inside the contract term`
 - [ ] Test it: `/test downpayment inside the contract term`
 - [ ] Review it (fresh model): `/check review downpayment inside the contract term`
