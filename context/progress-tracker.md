@@ -116,5 +116,5 @@ Next: `/check verify auth and tenant scoped API middleware` for AC-16 and the li
 **Downpayment inside the contract term (spec 0009)** (2026-12-28)
 Files changed: `packages/shared-schema/src/types/contracts.ts` (`monthlyInstallmentCount`, `termPlanIssue`, `schedule` on `ContractPlan`), `new-contract-sheet.tsx`, `view-contact-form.tsx`, both seed scripts, a comment in the tenant schema (no migration).
 Decisions: the term is the total number of payments on both plans, a cash purchase is flat rate with a term of 1 due on the start date, and older contracts keep their schedule. Count installment rows when you need the real number of payments, because `term_months` left the downpayment out on older contracts.
-Checked: the spec's worked examples, the sheet in a component run, and `seed-tenant-pg.ts` on a local Postgres. Not yet saved through the real app.
-Next: `/check verify downpayment inside the contract term`, and release it before plot rates are set (feature 21).
+Checked: the spec's worked examples, the sheet in a component run, and `seed-tenant-pg.ts` on a local Postgres. Verified on the dev tenant the same day: all 12 criteria met.
+Next: `/test downpayment inside the contract term`, and release it before plot rates are set (feature 21).

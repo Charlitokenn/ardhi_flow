@@ -237,7 +237,7 @@ spec: [0009](../specs/0009-downpayment-inside-contract-term/index.md)
     - [x] Seed scripts and the payment count on the client statement (AC-11, AC-12)
   code in `packages/shared-schema/src/types/contracts.ts`,
   `apps/web/src/client/components/forms/sales/new-contract-sheet.tsx`
-- [ ] Verify it: `/check verify downpayment inside the contract term`
+- [x] Verify it: `/check verify downpayment inside the contract term`
 - [ ] Test it: `/test downpayment inside the contract term`
 - [ ] Review it (fresh model): `/check review downpayment inside the contract term`
 - [ ] Document it: `/document changelog`
