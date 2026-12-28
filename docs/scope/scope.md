@@ -49,6 +49,8 @@ know how to build a feature, use `/develop` and skip `/architect`. You decide wh
 | 30 | Plan limits and feature access        | Slice 5    | planned     |
 | 31 | Billing reminders and PDF invoices    | Slice 5    | planned     |
 | 32 | Marketing site prices and trial       | Slice 5    | planned     |
+| 33 | Contract level statement and letter   | Slice 1    | planned     |
+| 34 | Downpayment inside the contract term  | Slice 1    | planned     |
 
 ## Foundations
 
@@ -136,7 +138,7 @@ installment schedule in the grid.
     - [x] Shared schedule function and the atomic `POST /contracts` with `GET /commission-settings` (AC-6, AC-7, AC-8, AC-9, AC-10, AC-11, AC-12, AC-13, AC-14)
     - [x] Thin New Contract sheet: client, project, plots, terms, save, grid refresh (AC-1, AC-2, AC-3, AC-5)
     - [x] Commission step and review step with schedule preview and error handling (AC-6, AC-7, AC-10, AC-11, AC-13)
-- [ ] Verify it: `/check verify sales contract creation`
+- [ ] Verify it: `/check verify sales contract creation` (best after feature 34, which changes the schedule and review step)
 - [ ] Test it: `/test sales contract creation`
 - [ ] Review it: `/check review sales contract creation`
 - [ ] Document it: `/document changelog`
@@ -197,7 +199,35 @@ The client statement and the confirmation letter still derive price per sqm as c
 drifts from the stored plot rate when a discount was given. **Done when:** both documents show a rate that is decided
 and consistent (the stored rate, the effective rate, or both with the discount shown).
 
+Best decided together with feature 33, because a combined document can hold plots with different rates.
+
 - [ ] Decide which rate the documents show (spec): `/architect statement and letter rate alignment`
+
+### 33. Contract level statement and letter · needs a decision
+
+The client statement and the confirmation letter are picked by plot today, so a client who bought several plots under one
+contract gets a separate document for each. Make both work per contract: staff pick a contract, and every plot on it shows
+together with one combined schedule, one set of payments and one balance. The letter unlocks only when the whole contract
+is fully paid (decided 2026-12-28), not when a single plot is. This changes the per plot rules in spec 0001. How prices
+show when plots differ is still open (feature 24).
+**Done when:** a contract with several plots gives one statement and one letter naming all its plots, installments with
+the same number show as one row with the summed amount, totals match the whole contract, the letter stays locked while any
+plot still owes money, and a contract with one plot still reads correctly.
+
+- [ ] Design the combined documents (spec): `/architect contract level statement and letter`
+
+### 34. Downpayment inside the contract term · needs a decision · GA
+
+Two changes to the New Contract sheet. First, the downpayment counts as one of the payments in the term: 12 months with a
+downpayment means the downpayment plus 11 equal installments, 12 payments in all, where today it makes 13. The
+installments split what is left after the downpayment is taken from the contract value. Second, the review step shows one
+combined schedule for the whole contract instead of one per plot. This changes AC-7 and AC-9 in spec 0005. Still to
+settle: a downpayment plan with a term of 1 month (no installments left), and where rounding shillings land.
+**Done when:** a 12 month downpayment contract previews and stores the downpayment plus 11 installments that add up to the
+contract value, flat rate contracts are unchanged, schedules already saved are not touched, and a contract with several
+plots shows one schedule in review whose rows sum all its plots.
+
+- [ ] Design the schedule change (spec): `/architect downpayment inside the contract term`
 
 ## Slice 2: Commission and expense tracking
 
