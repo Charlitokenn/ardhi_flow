@@ -249,7 +249,7 @@ NextSMS, and its delivery status tracked per message.
         - [x] Template management screen with live preview (AC-1, AC-3, AC-4, AC-7)
         - [x] "Use a template" picker in the compose flow (AC-9)
         - [x] Sample client preview when no client is picked (AC-7, spec build plan step 7)
-    - [ ] Verify it: `/check verify message-templates`
+    - [x] Verify it: `/check verify message-templates`
     - [x] Test it: `/test message-templates`
 - [x] Design connecting the broadcast dashboard (spec): [0003](../specs/0003-connect-broadcast-dashboard/index.md)
     - [x] Build it: `/develop connect-broadcast-dashboard`
