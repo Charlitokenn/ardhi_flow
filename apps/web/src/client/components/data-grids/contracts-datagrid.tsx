@@ -68,6 +68,7 @@ import {Skeleton} from "@/components/ui/skeleton.tsx"
 import {ReusableEmpty, SearchCardsIllustration,} from "@/components-reusable/reusable-empty.tsx"
 import {ArchiveIcon} from "@/assets/icons"
 import {NewContractSheet} from "@/components/forms/sales/new-contract-sheet.tsx"
+import {currencyNumber} from "@/lib/utils.ts"
 import {ApiError, toastError} from "@/lib/api-error.ts"
 import {useIsAdmin} from "@/lib/use-is-admin.ts"
 
@@ -151,11 +152,7 @@ function initials(name: string) {
 function formatCurrency(value: string | number | null | undefined) {
     const num = typeof value === "string" ? parseFloat(value) : value
     if (num === null || num === undefined || Number.isNaN(num)) return "—"
-    return new Intl.NumberFormat("en-KE", {
-        style: "currency",
-        currency: "KES",
-        maximumFractionDigits: 0,
-    }).format(num)
+    return currencyNumber(num)
 }
 
 function formatDate(value: string | null | undefined) {
