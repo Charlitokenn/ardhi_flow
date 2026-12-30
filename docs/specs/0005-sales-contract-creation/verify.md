@@ -6,7 +6,7 @@ Before you start: give at least three AVAILABLE plots in one project a price per
 ## UI / manual
 - [x] Open Sales → a "New Contract" button sits in the grid header → it opens a wide sheet showing four steps in order: Client and project, Plots and prices, Terms, Commission and review → AC-1
 - [x] Step 1: the client picker lists only non deleted CLIENT contacts (an agent or a deleted client never shows) → AC-2
-- [ ] Step 1: "Add a client first" opens Contacts in a new tab; add a client there, come back → the new client is in the picker without reloading, and the draft is intact → AC-2
+- [x] Step 1: "Add a client first" opens Contacts in a new tab; add a client there, come back → the new client is in the picker without reloading, and the draft is intact → AC-2
 - [x] Step 2: only that project's AVAILABLE, non deleted plots are listed; the unpriced plot is disabled with "Set a price per sqm on the plot first"; a SOLD plot never appears → AC-2
 - [x] Pick plots, go back to step 1, change the project → the picked plots are cleared → AC-2
 - [x] Pick 20 plots (or as many as exist) → further plots disable at 20 → AC-2
@@ -48,7 +48,7 @@ Before you start: give at least three AVAILABLE plots in one project a price per
 - [x] Downpayment live amount: 3 plots at 1,000,005 / 999 / 3,333,333 with 15% → the shown amount equals the sum of each plot's rounded share, and matches the stored `downpayment_amount` → Terms step, downpayment amount
 - [x] Start date and window: between 21:00 and 23:59 UTC (00:00 to 02:59 in Dar es Salaam) the default is already the next calendar day, and the server accepts it → Terms step, start date default and window
 - [x] Plot label: a plot with a surveyed number shows "Plot 12 (S-45)"; size in m² → Plots step, label and unit
-- [ ] Add a client target: opens /contacts in a new tab and the picker refetches on focus → Plots step, "add a client first"
+- [x] Add a client target: opens /contacts in a new tab and the picker refetches on focus → Plots step, "add a client first"
 - [x] Commission defaults: settings row 7% / 4 months → prefilled; no row → 5% / 1 → Commission step defaults
 - [x] Agent choices: a deleted SALES_AGENT does not appear → Commission step, agent choices
 - [x] Review equals stored: for each installment number, add up `contract_installments.amount_due` over the contract's plots and compare it and the due date with that row on the review step; compare the tranches with `commission_payouts` → identical → Review step and AC-7
@@ -58,7 +58,7 @@ Before you start: give at least three AVAILABLE plots in one project a price per
 - [x] Commission amount and tranches: total 20,833,334 at 5% over 3 months → 1,041,667 split 347,222 / 347,222 / 347,223 → POST, commission
 - [x] Status and defaults: `status` ACTIVE, `grace_days` 0, `delinquent_days_threshold` 1 → POST, status and defaults
 - [x] Commission read: with two settings rows, the most recently updated one wins → Commission read
-- [ ] Grid refresh: after a 201 the contracts grid and the project's plot list update without a reload → Grid refresh
+- [x] Grid refresh: after a 201 the contracts grid and the project's plot list update without a reload → Grid refresh
 
 ## Acceptance-criteria coverage
 - AC-1 covered by the first UI step and the 1 plot sale · AC-2 by the client, picker, project change and 20 limit steps · AC-3 by the chosen plot and agreed price steps · AC-4 by the plot edit, add dialog, CSV and PATCH steps · AC-5 by the two step 3 steps · AC-6 by the step 4 defaults, 3 plot sale and tranche DB steps · AC-7 by the review steps · AC-8 by both sales and the DB row checks · AC-9 by the schedule and rounding DB steps · AC-10 by the two window step · AC-11 by the 422 API steps · AC-12 by the auth API step and `created_by` · AC-13 by the double click and repeat POST steps · AC-14 by the CREATED event step
