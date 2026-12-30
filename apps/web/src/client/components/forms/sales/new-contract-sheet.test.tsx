@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // The Terms and review steps of the New Contract sheet (spec 0009), and the
-// commission payout months that follow the term (spec 0005, AC-6).
+// commission payout months, client picker and list refresh of spec 0005.
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
-import {render, screen, within} from "@testing-library/react"
+import {render, screen, waitFor, within} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {NewContractSheet} from "./new-contract-sheet.tsx"
@@ -49,10 +49,14 @@ afterEach(() => {
 })
 
 // Opens the sheet and fills it up to the Terms step.
-async function openAtTerms({plan, plots = 1}: {plan?: "Flat rate" | "Downpayment"; plots?: number} = {}) {
+async function openAtTerms({plan, plots = 1, client = new QueryClient()}: {
+    plan?: "Flat rate" | "Downpayment"
+    plots?: number
+    client?: QueryClient
+} = {}) {
     const user = userEvent.setup()
     render(
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider client={client}>
             <NewContractSheet trigger={<button>New Contract</button>}/>
         </QueryClientProvider>,
     )
@@ -227,5 +231,52 @@ describe("commission payout months (0005 AC-6)", () => {
             await next()
             expect(payoutField()).toHaveValue(months)
         }
+    })
+})
+
+// The app keeps loaded data for 30 seconds (router.tsx), so both of these have
+// to refresh data that still counts as fresh.
+const appClient = () => new QueryClient({defaultOptions: {queries: {staleTime: 30_000}}})
+
+describe("client picker (0005 AC-2)", () => {
+    const contacts = responses["/api/contacts"]
+    afterEach(() => {
+        responses["/api/contacts"] = contacts
+    })
+
+    it("lists a client added in another tab as soon as you come back", async () => {
+        const {user, sheet} = await openAtTerms({client: appClient()})
+        await user.click(sheet.getByRole("button", {name: "Back"}))
+        await user.click(sheet.getByRole("button", {name: "Back"}))
+        responses["/api/contacts"] = [
+            ...(contacts as unknown[]),
+            {id: id(9), fullName: "Neema Shayo", contactType: "CLIENT", mobileNumber: null, isDeleted: false},
+        ]
+
+        window.dispatchEvent(new Event("visibilitychange"))
+        await user.click((await sheet.findAllByRole("combobox"))[0])
+
+        expect(await screen.findByRole("option", {name: /Neema Shayo/})).toBeInTheDocument()
+    })
+})
+
+describe("after a save (0005, Grid refresh)", () => {
+    it.each([
+        ["contracts"], ["plots"], ["projects"], ["installments"], ["commissions"],
+        ["project-statement-data", id(3)], ["contact-statement-data", id(1)],
+    ])("refreshes %s, which a sale changes", async (...queryKey) => {
+        responses["/api/contracts"] = {id: id(8), totalContractValue: 10_000_000}
+        const client = appClient()
+        const {user, sheet, next, typeTerm} = await openAtTerms({plan: "Flat rate", client})
+        if (!client.getQueryData(queryKey)) client.setQueryData(queryKey, [])
+        const invalidate = vi.spyOn(client, "invalidateQueries")
+        await typeTerm("1")
+        await next()
+
+        await user.click(sheet.getByRole("button", {name: "Save contract"}))
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+
+        const refreshed = invalidate.mock.calls.flatMap(([filters]) => client.getQueryCache().findAll(filters))
+        expect(refreshed.map((query) => query.queryKey)).toContainEqual(queryKey)
     })
 })

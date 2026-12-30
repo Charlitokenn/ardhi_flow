@@ -322,8 +322,9 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
             return res.json()
         },
         enabled: open,
-        // A client added in the Contacts tab shows up when you come back.
-        refetchOnWindowFocus: true,
+        // A client added in the Contacts tab shows up when you come back, even
+        // within the 30 seconds the app treats loaded data as fresh.
+        refetchOnWindowFocus: "always",
     })
     const projectsQuery = useQuery({
         queryKey: ["projects"],
@@ -513,6 +514,10 @@ export function NewContractSheet({trigger}: NewContractSheetProps) {
                 queryClient.invalidateQueries({queryKey: ["contracts"]})
                 queryClient.invalidateQueries({queryKey: ["plots"]})
                 queryClient.invalidateQueries({queryKey: ["projects"]})
+                queryClient.invalidateQueries({queryKey: ["installments"]})
+                queryClient.invalidateQueries({queryKey: ["commissions"]})
+                queryClient.invalidateQueries({queryKey: ["project-statement-data", values.projectId]})
+                queryClient.invalidateQueries({queryKey: ["contact-statement-data", values.clientContactId]})
                 posthog.capture("contract_created", {
                     plotCount: values.plots.length,
                     purchasePlan: values.purchasePlan,

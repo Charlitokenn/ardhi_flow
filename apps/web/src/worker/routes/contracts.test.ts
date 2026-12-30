@@ -52,9 +52,9 @@ function makeTenantDb() {
             return {set: () => ({where: () => undefined})}
         },
         execute: () => undefined,
-        batch: vi.fn(async () => []),
+        batch: vi.fn(async (): Promise<unknown[]> => []),
     }
-    return {db, inserted, updated}
+    return {db, inserted, updated, rows}
 }
 
 function post(db: unknown, overrides: Row = {}) {
@@ -177,5 +177,68 @@ describe('POST /api/contracts schedule (spec 0009)', () => {
         await post(db)
 
         expect(updated).toEqual([plots])
+    })
+})
+
+describe('POST /api/contracts when saves race (spec 0005)', () => {
+    const sold = PLOTS.map((id, index) => ({...plotRow(id, index), availability: 'SOLD', activeContractId: uuid(98)}))
+
+    // Which one Postgres reports depends on the order it checks them in. A
+    // plot the guarded update skipped has no contract plot row, so either
+    // installment foreign key can be the one that fails.
+    it.each([
+        'contract_plots_plot_active_unique',
+        'contract_installments_contract_plot_plot_fk',
+        'contract_installments_contract_plot_id_contract_plots_id_fk',
+    ])('answers 409 with the plots when another sale wins and %s fails (AC-10)', async (constraint) => {
+        const {db, rows} = makeTenantDb()
+        db.batch.mockImplementation(async () => {
+            rows.set(plots, [sold[0], ...PLOTS.slice(1).map((id, index) => plotRow(id, index + 1))])
+            throw new Error('Failed query', {cause: Object.assign(new Error('refused'), {constraint})})
+        })
+
+        const res = await post(db)
+
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({error: 'plots_unavailable', plotNumbers: ['1']})
+    })
+
+    // Stands in for a copy of this request (or another sale) that commits
+    // after the first lookup and before the plots are read.
+    const commitBeforePlotsAreRead = ({db, rows}: ReturnType<typeof makeTenantDb>, contracts: Row[]) => {
+        const {select} = db
+        db.select = () => ({
+            from: (table: unknown) => {
+                if (table === plots) {
+                    rows.set(plots, sold)
+                    rows.set(plotSaleContracts, contracts)
+                }
+                return select().from(table)
+            },
+        })
+    }
+
+    it('returns the saved contract when a copy of the same request saved first (AC-13)', async () => {
+        const tenant = makeTenantDb()
+        commitBeforePlotsAreRead(tenant, [{
+            id: uuid(99), totalContractValue: '20987658', downpaymentAmount: '4197531', financedAmount: '16790127', commissionAmount: '0',
+        }])
+
+        const res = await post(tenant.db)
+
+        expect(res.status).toBe(200)
+        expect(await res.json()).toMatchObject({id: uuid(99), totalContractValue: 20_987_658})
+        expect(tenant.db.batch).not.toHaveBeenCalled()
+    })
+
+    it('still answers 409 when a different contract took the plots (AC-10)', async () => {
+        const tenant = makeTenantDb()
+        commitBeforePlotsAreRead(tenant, [])
+
+        const res = await post(tenant.db)
+
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({error: 'plots_unavailable', plotNumbers: ['1', '2', '3']})
+        expect(tenant.db.batch).not.toHaveBeenCalled()
     })
 })

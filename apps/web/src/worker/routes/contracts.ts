@@ -49,6 +49,15 @@ function violatedConstraint(err: unknown): string | null {
   return null
 }
 
+// A plot another sale took first. The installment ones fail when the guarded
+// plot update skipped a plot, so it got no contract plot row; Postgres may
+// report either of its two foreign keys.
+const PLOT_TAKEN_CONSTRAINTS = new Set([
+  'contract_plots_plot_active_unique',
+  'contract_installments_contract_plot_plot_fk',
+  'contract_installments_contract_plot_id_contract_plots_id_fk',
+])
+
 type ContractSummary = {
   id: string
   totalContractValue: number
@@ -217,7 +226,13 @@ const contractsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
       for (const issue of plan.issues) fields[issue.path] ??= issue.message
 
       if (Object.keys(fields).length > 0) return c.json({ error: 'invalid' as const, fields }, 422)
-      if (unavailable.length > 0) return c.json({ error: 'plots_unavailable' as const, plotNumbers: unavailable }, 409)
+      if (unavailable.length > 0) {
+        // The plots may be taken by a copy of this same request that saved
+        // after the lookup above, so look again before refusing (AC-13).
+        const raced = await findContractSummary(db, contractId)
+        if (raced) return c.json(raced, 200)
+        return c.json({ error: 'plots_unavailable' as const, plotNumbers: unavailable }, 409)
+      }
 
       // Child rows reference these inside the one batch, so every id is made here.
       const contractPlotIds = plan.plots.map(() => crypto.randomUUID())
@@ -336,7 +351,7 @@ const contractsRoute = new Hono<{ Bindings: Env; Variables: Variables }>()
           const raced = await findContractSummary(db, contractId)
           if (raced) return c.json(raced, 200)
         }
-        if (constraint === 'contract_plots_plot_active_unique' || constraint === 'contract_installments_contract_plot_plot_fk') {
+        if (constraint && PLOT_TAKEN_CONSTRAINTS.has(constraint)) {
           const plotNumbers = await unavailablePlotNumbers(db, plotIds)
           return c.json(
             {
