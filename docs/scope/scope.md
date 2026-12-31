@@ -139,7 +139,7 @@ installment schedule in the grid.
     - [x] Thin New Contract sheet: client, project, plots, terms, save, grid refresh (AC-1, AC-2, AC-3, AC-5)
     - [x] Commission step and review step with schedule preview and error handling (AC-6, AC-7, AC-10, AC-11, AC-13)
 - [x] Verify it: `/check verify sales contract creation` (best after feature 34, which changes the schedule and review step)
-- [ ] Test it: `/test sales contract creation`
+- [x] Test it: `/test sales contract creation` (2026-12-31; Vitest 633 passing)
 - [ ] Review it: `/check review sales contract creation`
 - [ ] Document it: `/document changelog`
   code in `src/worker/routes/contracts.ts`, `src/client/components/data-grids/contracts-datagrid.tsx`, `src/client/components/forms/sales/new-contract-sheet.tsx`, `packages/shared-schema/src/types/contracts.ts`

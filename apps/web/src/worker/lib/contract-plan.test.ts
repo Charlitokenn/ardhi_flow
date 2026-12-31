@@ -1,13 +1,20 @@
 import {describe, expect, it} from 'vitest'
 import {
+    addMonthsClamped,
     buildContractPlan,
+    CONTRACT_MAX_AMOUNT,
     CONTRACT_MAX_TERM_MONTHS,
     type ContractPlanInput,
     createContractBodySchema,
+    isIsoDate,
     issuesToFields,
+    listPrice,
     monthlyInstallmentCount,
+    plotSizeUsed,
     type PurchasePlan,
+    startDateWindow,
     termPlanIssue,
+    todayInContractTimeZone,
 } from '@ardhiflow/shared-schema'
 
 // The schedule rule the Worker stores with and the New Contract sheet previews
@@ -179,5 +186,152 @@ describe('combined schedule', () => {
             expect(schedule.filter((row) => row.installmentNo > 0), `term ${term}`)
                 .toHaveLength(monthlyInstallmentCount(purchasePlan, term))
         }
+    })
+})
+
+// From here on the criteria are those of spec 0005.
+
+describe('list price (0005 AC-3)', () => {
+    it.each([
+        ['512.75', '25000', 12_818_750],
+        ['0.5', '1', 1], // half a shilling goes up
+        ['1.4999', '1', 1],
+        // A plain float multiply gives 1.4999999999999998 here, and rounds down.
+        ['1.005', '100', 101],
+        ['400', '25000', 10_000_000],
+    ])('prices %s m² at %s as %i', (size, rate, price) => {
+        expect(listPrice(size, rate)).toBe(price)
+    })
+
+    it.each([['400', '12.5'], ['400', '-1'], ['400', ''], ['', '25000'], ['-4', '25000'], ['abc', '25000']])(
+        'has no price for a size of "%s" at a rate of "%s"',
+        (size, rate) => {
+            expect(listPrice(size, rate)).toBeNull()
+        },
+    )
+
+    it('sells on the surveyed size when there is one, else the unsurveyed size', () => {
+        expect(plotSizeUsed({surveyedSize: '398.5', unsurveyedSize: '400'})).toEqual({size: '398.5', basis: 'SURVEYED'})
+        expect(plotSizeUsed({surveyedSize: null, unsurveyedSize: '400'})).toEqual({size: '400', basis: 'UNSURVEYED'})
+        expect(plotSizeUsed({surveyedSize: '', unsurveyedSize: '400'})).toEqual({size: '400', basis: 'UNSURVEYED'})
+    })
+})
+
+describe('contract dates (0005 AC-5, AC-9)', () => {
+    it.each([
+        ['2028-01-31', 1, '2028-02-29'], // leap year
+        ['2027-01-31', 1, '2027-02-28'],
+        ['2027-01-31', 2, '2027-03-31'], // back to the 31st, not stuck on the 28th
+        ['2027-12-15', 1, '2028-01-15'],
+        ['2027-11-30', 15, '2029-02-28'],
+    ])('%s plus %i months is %s', (date, months, expected) => {
+        expect(addMonthsClamped(date, months)).toBe(expected)
+    })
+
+    it.each([
+        ['2027-01-15T20:59:59Z', '2027-01-15'],
+        ['2027-01-15T21:00:00Z', '2027-01-16'], // midnight in Dar es Salaam
+        ['2026-12-31T21:00:00Z', '2027-01-01'],
+    ])('at %s it is %s in Dar es Salaam', (now, today) => {
+        expect(todayInContractTimeZone(new Date(now))).toBe(today)
+    })
+
+    it('allows a start date 365 days either side of today', () => {
+        expect(startDateWindow('2027-01-15')).toEqual({min: '2026-01-15', max: '2028-01-15'})
+        // 2028 has a 29 February, so 365 days stop one calendar day short of a year.
+        expect(startDateWindow('2028-01-15')).toEqual({min: '2027-01-15', max: '2029-01-14'})
+    })
+
+    it.each(['2027-02-29', '2027-13-01', '2027-00-10', '2027-1-5', ''])('does not take "%s" for a date', (value) => {
+        expect(isIsoDate(value)).toBe(false)
+    })
+})
+
+describe('commission (0005 AC-6)', () => {
+    const withCommission = (total: number, percent: number, payoutMonths: number, startDate = '2027-01-31') =>
+        plan('FLAT_RATE', 12, [total], {commission: {percent, payoutMonths}, startDate})
+
+    it('splits the commission over the payout months, with the remainder on the last', () => {
+        const {commissionAmount, tranches, issues} = withCommission(20_833_334, 5, 3)
+
+        expect(issues).toEqual([])
+        expect(commissionAmount).toBe(1_041_667)
+        expect(tranches).toEqual([
+            {trancheNumber: 1, amount: 347_222, targetMonth: '2027-01-01'},
+            {trancheNumber: 2, amount: 347_222, targetMonth: '2027-02-01'},
+            {trancheNumber: 3, amount: 347_223, targetMonth: '2027-03-01'},
+        ])
+    })
+
+    it('carries the target months into the next year', () => {
+        expect(withCommission(1_000_000, 5, 3, '2027-11-30').tranches.map((row) => row.targetMonth))
+            .toEqual(['2027-11-01', '2027-12-01', '2028-01-01'])
+    })
+
+    it('needs at least one shilling per payout month', () => {
+        expect(withCommission(100, 3, 3)).toMatchObject({commissionAmount: 3, issues: []})
+        expect(withCommission(100, 2, 3)).toMatchObject({
+            tranches: [],
+            issues: [{path: 'commissionPayoutMonths', message: "A commission of 2 shillings can't be split over 3 months"}],
+        })
+    })
+
+    it('makes no payouts at 0 percent, and none without an agent', () => {
+        expect(withCommission(1_000_000, 0, 3)).toMatchObject({commissionAmount: 0, tranches: [], issues: []})
+        expect(plan('FLAT_RATE', 12, [1_000_000])).toMatchObject({
+            commissionPercent: 0, commissionAmount: 0, commissionPayoutMonths: 1, tranches: [],
+        })
+    })
+})
+
+describe('request body limits (0005 AC-2, AC-3, AC-5, AC-6, AC-11)', () => {
+    const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+    const plotsOf = (count: number) => Array.from({length: count}, (_, n) => ({plotId: uuid(n + 1), allocatedValue: 1_000_000}))
+    const fieldsFor = (overrides: Record<string, unknown>) => {
+        const parsed = createContractBodySchema.safeParse({
+            id: uuid(99), projectId: uuid(98), clientContactId: uuid(97), plots: plotsOf(1), purchasePlan: 'DOWNPAYMENT',
+            termMonths: 12, startDate: '2027-01-15', downpaymentPercent: 20, cancellationFeePercent: 10, ...overrides,
+        })
+        return Object.keys(issuesToFields(parsed.error?.issues ?? []))
+    }
+    const agent = {salesAgentContactId: uuid(96), commissionPercent: 5, commissionPayoutMonths: 3}
+
+    it.each<[string, Record<string, unknown>]>([
+        ['20 plots', {plots: plotsOf(20)}],
+        ['a term of 60', {termMonths: 60}],
+        ['a downpayment of 1 percent', {downpaymentPercent: 1}],
+        ['a downpayment of 99 percent', {downpaymentPercent: 99}],
+        ['no cancellation fee', {cancellationFeePercent: 0}],
+        ['a cancellation fee of 100 percent', {cancellationFeePercent: 100}],
+        ['the highest price', {plots: [{plotId: uuid(1), allocatedValue: CONTRACT_MAX_AMOUNT}]}],
+        ['payout months equal to the term', {...agent, termMonths: 3}],
+        ['payout months above the term when there is no agent', {commissionPayoutMonths: 24}],
+        ['no percent on a flat rate', {purchasePlan: 'FLAT_RATE', downpaymentPercent: null}],
+    ])('accepts %s', (_name, overrides) => {
+        expect(fieldsFor(overrides)).toEqual([])
+    })
+
+    it.each<[string, Record<string, unknown>, string]>([
+        ['no plots', {plots: []}, 'plots'],
+        ['21 plots', {plots: plotsOf(21)}, 'plots'],
+        ['the same plot twice', {plots: [...plotsOf(2), plotsOf(1)[0]]}, 'plots.2.plotId'],
+        ['a price of 0', {plots: [{plotId: uuid(1), allocatedValue: 0}]}, 'plots.0.allocatedValue'],
+        ['a price with cents', {plots: [{plotId: uuid(1), allocatedValue: 10.5}]}, 'plots.0.allocatedValue'],
+        ['a price above the limit', {plots: [{plotId: uuid(1), allocatedValue: CONTRACT_MAX_AMOUNT + 1}]}, 'plots.0.allocatedValue'],
+        ['a term of 0', {termMonths: 0}, 'termMonths'],
+        ['a term of 61', {termMonths: 61}, 'termMonths'],
+        ['a date that does not exist', {startDate: '2027-02-30'}, 'startDate'],
+        ['an unknown plan', {purchasePlan: 'LEASE'}, 'purchasePlan'],
+        ['a downpayment of 0 percent', {downpaymentPercent: 0}, 'downpaymentPercent'],
+        ['a downpayment of 100 percent', {downpaymentPercent: 100}, 'downpaymentPercent'],
+        ['a downpayment of 12.5 percent', {downpaymentPercent: 12.5}, 'downpaymentPercent'],
+        ['a downpayment plan with no percent', {downpaymentPercent: null}, 'downpaymentPercent'],
+        ['a cancellation fee of 101 percent', {cancellationFeePercent: 101}, 'cancellationFeePercent'],
+        ['a commission of 101 percent', {...agent, commissionPercent: 101}, 'commissionPercent'],
+        ['payout months above the term', {...agent, termMonths: 2}, 'commissionPayoutMonths'],
+        ['an agent with no commission percent', {...agent, commissionPercent: undefined}, 'commissionPercent'],
+        ['an agent with no payout months', {...agent, commissionPayoutMonths: undefined}, 'commissionPayoutMonths'],
+    ])('refuses %s, on its own field', (_name, overrides, field) => {
+        expect(fieldsFor(overrides)).toEqual([field])
     })
 })
